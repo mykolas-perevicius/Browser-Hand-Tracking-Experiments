@@ -53,8 +53,9 @@ export async function timelapse(cells, v) {
   const ctx = film.getContext("2d");
   ctx.imageSmoothingEnabled = false;
   const stream = film.captureStream(20);
+  let timer, abort;
   try {
-    const type = ["video/webm;codecs=vp8", "video/mp4", "video/webm"].find(
+    const type = ["video/mp4", "video/webm;codecs=vp8", "video/webm"].find(
       (t) => MediaRecorder.isTypeSupported(t),
     );
     if (!type) throw Error("Recording unavailable");
@@ -66,7 +67,15 @@ export async function timelapse(cells, v) {
       recorder.onstop = resolve;
       recorder.onerror = reject;
       recorder.start();
-      const timer = setInterval(() => {
+      abort = () => {
+        if (document.hidden) {
+          clearInterval(timer);
+          if (recorder.state !== "inactive") recorder.stop();
+          reject(new DOMException("Hidden", "AbortError"));
+        }
+      };
+      document.addEventListener("visibilitychange", abort);
+      timer = setInterval(() => {
         if (recorder.state === "inactive") {
           clearInterval(timer);
           return;
@@ -83,11 +92,14 @@ export async function timelapse(cells, v) {
         }
       }, 50);
     });
+    if (!chunks.some((chunk) => chunk.size)) throw Error("No video");
     download(
       new Blob(chunks, { type }),
       type.startsWith("video/mp4") ? "life.mp4" : "life.webm",
     );
   } finally {
+    clearInterval(timer);
+    if (abort) document.removeEventListener("visibilitychange", abort);
     stream.getTracks().forEach((track) => track.stop());
   }
 }

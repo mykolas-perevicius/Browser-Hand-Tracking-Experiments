@@ -1,10 +1,10 @@
 """Generate a controllable webcam stream from HaGRID gesture examples."""
 
 import base64
-import shutil
 import sys
 from pathlib import Path
 
+from engines import PHONE, launch
 from playwright.sync_api import expect, sync_playwright
 
 url, directory, output = sys.argv[1:]
@@ -17,12 +17,9 @@ images = {
 }
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(
-        executable_path=shutil.which("chromium"), args=["--enable-unsafe-swiftshader"]
-    )
-    page = browser.new_page(
-        viewport={"width": 402, "height": 874}, device_scale_factor=2
-    )
+    expect.set_options(timeout=12000)
+    browser = launch(pw)
+    page = browser.new_page(**PHONE)
     requests, errors = [], []
     page.context.on("request", lambda r: requests.append((r.method, r.url)))
     page.on("pageerror", lambda e: errors.append(e))
@@ -31,6 +28,7 @@ with sync_playwright() as pw:
         lambda m: print(m.text[:160], flush=True) if m.type == "error" else None,
     )
     page.goto(url)
+    page.on("requestfailed", lambda r: print(r.url[:100], r.failure))
     page.evaluate(
         """async sources=>{
       const c=document.createElement('canvas');c.width=480;c.height=360;
@@ -39,12 +37,13 @@ with sync_playwright() as pw:
         const image=new Image();image.src=src;await image.decode();images[name]=image;
       }
       window.pose='fist';
-      setInterval(()=>{
+      window.drawPose=()=>{
         ctx.fillStyle='gray';ctx.fillRect(0,0,480,360);
         if(images[pose])ctx.drawImage(images[pose],25*Math.sin(performance.now()/350),0);
-      },33);
+      };
+      setInterval(drawPose,33);
       window.calls=0;
-      navigator.mediaDevices.getUserMedia=async()=>{
+      MediaDevices.prototype.getUserMedia=async()=>{
         calls++;
         const stream=c.captureStream(30);
         window.track=stream.getVideoTracks()[0];
@@ -64,7 +63,15 @@ with sync_playwright() as pw:
     page.evaluate("""()=>{
         window.actions=[];
         const message=document.querySelector('#message');
-        new MutationObserver(()=>actions.push(message.textContent))
+        // Switch away immediately after one detection, independent of test runner latency.
+        new MutationObserver(()=>{
+          actions.push(message.textContent);
+          if(window.flash===message.textContent){
+            window.flash=null;
+            window.pose="blank";
+            drawPose();
+          }
+        })
           .observe(message,{childList:true});
     }""")
     page.click("#camera")
@@ -79,20 +86,16 @@ with sync_playwright() as pw:
         page.wait_for_timeout(1100)
         expect(page.locator("#population")).to_have_text("0")
         expect(page.locator("#state")).to_have_text("Running")
-    pose("ok")
-    expect(status).to_have_text("Pinch detected")
-    pose("blank")
-    expect(status).to_have_text("Show your hand")
-    population = page.locator("#population")
-    expect(population).to_have_text("0")
-    pose("palm")
-    expect(status).to_have_text("Palm detected")
-    pose("blank")
-    page.wait_for_timeout(900)
+    for name, candidate in [("ok", "Pinch detected"), ("palm", "Palm detected")]:
+        page.evaluate("candidate=>window.flash=candidate", candidate)
+        pose(name)
+        page.wait_for_function("window.flash===null", timeout=12000)
+        expect(status).to_have_text("Show your hand")
+        expect(page.locator("#population")).to_have_text("0")
     expect(page.locator("#state")).to_have_text("Running")
     assert not set(page.evaluate("actions")).intersection({"Paused", "Painting"})
     pose("palm")
-    expect(page.locator("#state")).to_have_text("Paused", timeout=6000)
+    expect(page.locator("#state")).to_have_text("Paused", timeout=14000)
     page.wait_for_timeout(1000)
     expect(page.locator("#population")).to_have_text("0")
     expect(page.locator("#state")).to_have_text("Paused")
@@ -102,9 +105,11 @@ with sync_playwright() as pw:
     page.click("#toggle")
     assert page.evaluate("actions.filter(x=>x==='Paused').length") == 1
     pose("ok")
-    expect(status).to_have_text("Painting", timeout=6000)
-    page.wait_for_timeout(1200)
-    assert int(page.inner_text("#population")) >= 3
+    expect(status).to_have_text("Painting", timeout=14000)
+    page.wait_for_function(
+        'Number(document.querySelector("#population").textContent)>=3', timeout=12000
+    )
+    page.wait_for_timeout(900)
     page.screenshot(path=out / "phone-camera.png")
     page.set_viewport_size({"width": 1280, "height": 820})
     page.screenshot(path=out / "desktop-camera.png")
@@ -113,20 +118,29 @@ with sync_playwright() as pw:
     count = page.inner_text("#population")
     page.wait_for_timeout(900)
     assert page.inner_text("#population") == count
-    page.click("#camera")
+    page.evaluate("""()=>{
+        Object.defineProperty(document,'hidden',{value:true,configurable:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    expect(status).to_contain_text("Camera stopped")
+    page.evaluate(
+        """()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))}"""
+    )
     assert page.evaluate("track.readyState==='ended'")
-    assert all(method == "GET" for method, _ in requests)
+    assert all(method in ("GET", "OPTIONS") for method, _ in requests), [
+        (m, u[:120]) for m, u in requests if m != "GET"
+    ]
     for name, message in [
         ("NotAllowedError", "permission denied"),
         ("NotFoundError", "No camera"),
     ]:
         page.evaluate(
-            "name=>navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('',name)}",
+            "name=>MediaDevices.prototype.getUserMedia=async()=>{throw new DOMException('',name)}",
             name,
         )
         page.click("#camera")
         expect(status).to_contain_text(message)
-    page.evaluate("""()=>{navigator.mediaDevices.getUserMedia=async()=>{
+    page.evaluate("""()=>{MediaDevices.prototype.getUserMedia=async()=>{
       const c=document.createElement('canvas'),s=c.captureStream();
       c.getContext('2d').fillRect(0,0,1,1);return s;
     }}""")

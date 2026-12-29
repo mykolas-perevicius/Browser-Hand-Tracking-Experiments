@@ -1,21 +1,20 @@
 """Measure a new full-world generation and draw on every animation frame."""
 
-import shutil
 import sys
 
+from engines import ENGINE, PHONE, launch
 from playwright.sync_api import sync_playwright
 
 with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path=shutil.which("chromium"))
-    page = browser.new_page(
-        viewport={"width": 402, "height": 874}, device_scale_factor=2
-    )
+    browser = launch(p)
+    page = browser.new_page(**PHONE)
     page.goto(sys.argv[1])
     page.click("#toggle")
     page.click("#fit")
-    client = page.context.new_cdp_session(page)
-    for rate in (1, 4):
-        client.send("Emulation.setCPUThrottlingRate", {"rate": rate})
+    client = page.context.new_cdp_session(page) if ENGINE == "chromium" else None
+    for rate in (1, 4) if client else (1,):
+        if client:
+            client.send("Emulation.setCPUThrottlingRate", {"rate": rate})
         print(
             rate,
             page.evaluate("""async()=>{

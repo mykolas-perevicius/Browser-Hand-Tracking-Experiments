@@ -1,3 +1,4 @@
+import { saveGif } from "./gif.js";
 import { Life } from "./life.mjs";
 import {
   N,
@@ -51,7 +52,7 @@ function animate(now) {
     last = Math.max(last + interval, now - interval * 0.9);
     advance();
   } else if (dirty) refresh();
-  requestAnimationFrame(animate);
+  frame = requestAnimationFrame(animate);
 }
 function play(value) {
   running = value;
@@ -116,7 +117,7 @@ function select(next, item) {
     ? item.description + " Tap to place."
     : mode === "pan"
       ? "Drag the world · Choose Paint to draw"
-      : "Drag to paint · Pinch or scroll to zoom";
+      : "Drag across the stars to paint.";
   canvas.style.cursor = mode === "pan" ? "grab" : "crosshair";
   for (const button of document.querySelectorAll(
     ".tools [aria-pressed],#patterns button",
@@ -196,7 +197,19 @@ setupCamera(
 
 const dialog = $("#dialog"),
   text = $("textarea");
+// In iOS Safari the keyboard changes the visual viewport independently of layout.
+function fitDialog() {
+  if (!dialog.open) return;
+  const vv = window.visualViewport;
+  const height = vv?.height ?? innerHeight;
+  dialog.style.setProperty("--visible", height + "px");
+  dialog.style.setProperty("--offset", (vv?.offsetTop ?? 0) + "px");
+  dialog.classList.toggle("compact", height < 520);
+}
+window.visualViewport?.addEventListener("resize", fitDialog);
+window.visualViewport?.addEventListener("scroll", fitDialog);
 function show(title, detail, value, editable = false) {
+  $("#native").hidden = true;
   $("h3").textContent = title;
   $("#detail").textContent = detail;
   $("#keys").hidden = value !== undefined;
@@ -207,12 +220,13 @@ function show(title, detail, value, editable = false) {
   $("#error").textContent = "";
   $("#copy").textContent = "Copy";
   dialog.showModal();
+  fitDialog();
 }
 $("#help").onclick = () => show("How to play", "");
 $("#rle").onclick = () =>
   show(
     "Import or export RLE",
-    "Copy or save this snapshot. Paste Life RLE and choose Import to replace the board.",
+    "Copy or save this snapshot. Paste Life RLE or a share code to import.",
     exportRLE(life.cells),
     true,
   );
@@ -228,8 +242,20 @@ $("#copy").onclick = async () => {
 };
 $("#save").onclick = () =>
   download(new Blob([text.value], { type: "text/plain" }), "life.rle");
-$("#load").onclick = () => {
+$("#load").onclick = async () => {
   try {
+    if (text.value.trim().startsWith("#life1=")) {
+      const snapshot = await unpack(text.value.trim());
+      remember();
+      play(false);
+      life.clear();
+      life.cells.set(snapshot.cells);
+      move(snapshot.v);
+      select("paint");
+      refresh(false, true);
+      dialog.close();
+      return;
+    }
     const { w, h, points } = parseRLE(text.value);
     remember();
     play(false);
@@ -264,20 +290,36 @@ $("#load").onclick = () => {
     $("#error").textContent = e.message;
   }
 };
+let shareData;
 $("#share").onclick = async () => {
   try {
     const hash = await pack(life.cells, v);
     if (dialog.open) return;
-    const url = location.href.split("#")[0] + hash;
-    show(
-      "Share this world",
-      url.length > 2000
-        ? "Long link. Some apps may shorten it. Save RLE for a portable copy."
-        : "Opens paused at this exact view. The board lives in the link.",
-      url,
-    );
+    const local = location.protocol === "file:";
+    const link = local ? hash : location.origin + location.pathname + hash;
+    const detail = local
+      ? "Copy this code and paste it into RLE in another copy of the page."
+      : link.length > 2000
+        ? "Some apps truncate long links. Save RLE for a portable copy."
+        : "This link opens your world paused at the same view.";
+    show("Share this world", detail, link);
+    shareData = local ? { text: link } : { url: link };
+    $("#native").hidden =
+      !navigator.share ||
+      (navigator.canShare && !navigator.canShare(shareData));
   } catch {
-    show("Sharing unavailable", "Use RLE to copy the board.", "");
+    if (!dialog.open)
+      show("Sharing unavailable", "Use RLE to copy the board.", "");
+  }
+};
+// iOS needs a fresh user activation after asynchronous compression.
+$("#native").onclick = async () => {
+  try {
+    await navigator.share(shareData);
+  } catch (error) {
+    if (error.name !== "AbortError")
+      $("#error").textContent =
+        "Couldn’t open the share sheet. Copy the link instead.";
   }
 };
 let noticeTimer;
@@ -292,26 +334,42 @@ film.onclick = async () => {
   const label = film.innerHTML;
   film.disabled = true;
   film.textContent = "Recording…";
+  const cells = life.cells.slice(),
+    viewAtStart = v;
   try {
-    await timelapse(life.cells, v);
-    notify("Timelapse ready");
+    let saved = true;
+    try {
+      if (!window.MediaRecorder) throw Error("No encoder");
+      await timelapse(cells, viewAtStart);
+    } catch (error) {
+      if (error.name === "AbortError") saved = false;
+      else saved = await saveGif(cells, viewAtStart);
+    }
+    notify(saved ? "Timelapse ready" : "Recording stopped while away.");
   } catch {
-    notify("Video recording unavailable in this browser.");
+    notify("Could not save this timelapse.");
   } finally {
     film.disabled = false;
     film.innerHTML = label;
   }
 };
-function scatter() {
-  for (let y = 196; y < 316; y += 10)
-    for (let x = 196; x < 316; x += 10) {
-      if (Math.random() < 0.22) continue;
-      for (let i = 0; i < 25; i++)
-        put(
-          x + Math.floor(Math.random() * 7) - 3,
-          y + Math.floor(Math.random() * 7) - 3,
-        );
+// Reflect one seeded wedge eight ways. The symmetry evolves under ordinary Life rules.
+function bloom() {
+  let seed = 22;
+  for (let x = 0; x < 30; x++)
+    for (let y = 0; y <= x; y++) {
+      const radius = Math.hypot(x, y);
+      if (radius < 6 || radius > 29) continue;
+      seed = (seed * 16807) % 2147483647;
+      if (seed > 0.32 * 2147483647) continue;
+      for (const i of [x, -x - 1])
+        for (const j of [y, -y - 1]) {
+          put(N / 2 + i, N / 2 + j);
+          put(N / 2 + j, N / 2 + i);
+        }
     }
+  for (let i = 0; i < 5; i++) life.step();
+  life.generation = 0;
 }
 async function openLink() {
   if (location.hash) {
@@ -323,20 +381,28 @@ async function openLink() {
     } catch {
       notify("Invalid link. Starting a new world.");
       life.clear();
-      scatter();
+      bloom();
     }
-  } else scatter();
+  } else bloom();
   select("paint");
   move(v);
   refresh(false, true);
   last = performance.now();
 }
-await openLink();
-window.addEventListener("hashchange", () => {
-  if (!location.hash) return;
-  remember();
-  play(false);
-  life.clear();
-  openLink();
+let frame;
+function syncVisibility() {
+  cancelAnimationFrame(frame);
+  last = performance.now();
+  if (!document.hidden) frame = requestAnimationFrame(animate);
+}
+openLink().then(() => {
+  window.addEventListener("hashchange", () => {
+    if (!location.hash) return;
+    remember();
+    play(false);
+    life.clear();
+    openLink();
+  });
+  document.addEventListener("visibilitychange", syncVisibility);
+  syncVisibility();
 });
-requestAnimationFrame(animate);

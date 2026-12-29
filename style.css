@@ -2,6 +2,8 @@
   box-sizing: border-box;
 }
 :root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   color-scheme: dark;
   --mint: #77f9c1;
   --purple: #bca5ff;
@@ -460,4 +462,64 @@ textarea {
   #share svg {
     display: none;
   }
+}
+html,
+body {
+  overscroll-behavior: none;
+}
+body {
+  padding: var(--safe-top) env(safe-area-inset-right) var(--safe-bottom)
+    env(safe-area-inset-left);
+}
+.board {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+textarea {
+  font-size: 16px;
+}
+@media (max-width: 869px) {
+  .board {
+    width: min(
+      100%,
+      max(260px, 100svh - var(--safe-top) - var(--safe-bottom) - 490px)
+    );
+    margin: auto;
+  }
+}
+dialog[open] {
+  position: fixed;
+  inset: var(--offset, 0px) 0 auto;
+  top: calc(var(--offset, 0px) + var(--visible, 100dvh) / 2);
+  transform: translateY(-50%);
+  margin: 0 auto;
+  max-height: calc(
+    var(--visible, 100dvh) - 24px - var(--safe-bottom) - var(--safe-top)
+  );
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog.compact {
+  padding: 12px;
+}
+dialog.compact:has(#editor:not([hidden])) #detail {
+  display: none;
+}
+dialog.compact textarea {
+  height: clamp(54px, var(--visible) - 210px, 155px);
+  margin-top: 10px;
+}
+dialog.compact #error {
+  margin: 5px 0;
+}
+dialog.compact #editor .row {
+  position: sticky;
+  bottom: 0;
+  background: #181725;
+}
+#native {
+  background: var(--mint);
+  color: #092219;
 }

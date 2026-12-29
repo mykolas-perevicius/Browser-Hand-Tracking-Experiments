@@ -147,3 +147,12 @@ test("brief or interrupted gestures do nothing and a held palm pauses once", () 
   );
   assert.equal(gate("", 2500), "");
 });
+
+test("consecutive slow frames still paint, but a stall drops the stroke", () => {
+  const gate = gestureGate();
+  assert.equal(gate("pinch", 900, 100), "");
+  assert.equal(gate("pinch", 1800, 970), "");
+  assert.equal(gate("pinch", 2700, 1870), "paint");
+  assert.equal(gate("pinch", 5700, 2770), "");
+  assert.equal(gate("pinch", 6600, 5800), "");
+});

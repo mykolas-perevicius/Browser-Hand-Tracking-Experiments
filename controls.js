@@ -1,6 +1,11 @@
 import { zoom, cell, view, clamp } from "./world.mjs";
 
 export function controls(canvas, app) {
+  // Keep native scrolling and zoom available outside the board.
+  for (const name of ["gesturestart", "gesturechange", "touchmove"])
+    canvas.addEventListener(name, (e) => e.preventDefault(), {
+      passive: false,
+    });
   const pointers = new Map();
   let start,
     base,
@@ -29,7 +34,7 @@ export function controls(canvas, app) {
   };
   canvas.onpointerdown = (e) => {
     if (e.button > 1 || pointers.size >= 2) return;
-    canvas.setPointerCapture(e.pointerId);
+    if (e.isTrusted) canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, local(e));
     base = app.v;
     multi = pointers.size === 2;

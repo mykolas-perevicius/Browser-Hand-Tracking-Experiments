@@ -25,20 +25,24 @@ export function gestureGate() {
     last = 0,
     count = 0,
     latched = false;
-  return (name, now) => {
-    if (!name || candidate !== name || now - last > 350) {
+  // A slow inference can still be a consecutive sample. Reject idle gaps,
+  // missing hands and stale results without counting time spent off-screen.
+  return (name, now, captured = now) => {
+    if (now - captured > 2000) name = "";
+    if (!name || candidate !== name || captured - last > 350) {
       candidate = name;
-      start = now;
+      start = captured;
       count = 0;
       latched = false;
     }
     last = now;
     count++;
-    if (name === "palm" && !latched && count >= 5 && now - start >= 650) {
+    if (name === "palm" && !latched && count >= 5 && captured - start >= 650) {
       latched = true;
       return "pause";
     }
-    if (name === "pinch" && count >= 3 && now - start >= 150) return "paint";
+    if (name === "pinch" && count >= 3 && captured - start >= 150)
+      return "paint";
     return "";
   };
 }

@@ -1,17 +1,25 @@
 # Browser checks
 
-Start the server in the main README. Use Python with Playwright, Chromium, curl and FFmpeg. Run from the repository root.
+Start the server in the main README. Use Python 3.12, curl and FFmpeg. Repeat with ENGINE set to webkit, firefox and chromium. On Linux Firefox uses Mesa software WebGL under Xvfb for camera inference. Run from the repository root.
 
 ```sh
+export ENGINE=webkit
+python3 -m pip install playwright==1.62.0 psutil==7.2.2
+python3 -m playwright install --with-deps "$ENGINE"
 python3 tests/browser.py http://localhost:8000/ /tmp/screens
+python3 tests/browser.py file /tmp/screens/file
+python3 tests/mobile.py http://localhost:8000/ /tmp/screens
 sh tests/poses.sh /tmp/poses
-python3 tests/camera.py http://localhost:8000/ /tmp/poses /tmp/screens
+xvfb-run -a python3 tests/camera.py http://localhost:8000/ /tmp/poses /tmp/screens
 python3 tests/performance.py http://localhost:8000/
+python3 tests/soak.py http://localhost:8000/
 ```
 
-The first check uses headless Chromium, touch input, a mouse and keyboard. It saves desktop and phone screenshots, reloads a share link, checks RLE export and import, and decodes the downloaded video to verify that frames change.
+All three engines use a 402 × 874 touch viewport at 2× scale and a desktop screenshot pass. The play suite runs over HTTP and on a standalone file with HTTP requests blocked. All three use Playwright taps, mouse and keyboard. Chromium additionally uses CDP touch sequences. WebKit and Firefox use dispatched touch pointer events for multi-touch and drag, which cannot verify OS-level gesture arbitration.
 
-The camera check crops examples from the [HaGRID gesture chart](https://github.com/hukenovs/hagrid/blob/1f2ff7b2a6e648ad50328e565428bb1130cced01/images/gestures.png) outside the repository. A moving canvas stream stands in for the webcam. The real MediaPipe worker processes the pixels. The test watches for false actions during a fist, grip, pointing finger, peace sign, blank frame and brief gestures. A sustained open palm must pause once, and a sustained thumb-to-index pinch must paint. The last check deliberately supplies a corrupt model, so an invalid checksum message is expected. These samples do not cover every hand, light level or camera angle.
+The mobile check simulates safe-area insets, visual viewport changes, visibility and the Web Share API. It verifies the handoff under user activation without sharing anything. The browser check exercises editing and exports. It saves desktop and phone screenshots, reloads a share link, checks RLE export and import, and decodes the downloaded video to verify that frames change.
+
+The camera check crops examples from the [HaGRID gesture chart](https://github.com/hukenovs/hagrid/blob/1f2ff7b2a6e648ad50328e565428bb1130cced01/images/gestures.png) outside the repository. A moving canvas stream stands in for the webcam. The real MediaPipe model processes the pixels in a worker or the local page fallback. The test watches for false actions during a fist, grip, pointing finger, peace sign, blank frame and brief gestures. A sustained open palm must pause once, and a sustained thumb-to-index pinch must paint. The last check deliberately supplies a corrupt model, so an invalid checksum message is expected. These samples do not cover every hand, light level or camera angle.
 
 ## Measuring the 512 × 512 world
 
@@ -19,7 +27,7 @@ The benchmark starts at 35% live cells with a repeatable seed, advances and draw
 
 On this Linux Chromium runner, the earlier 512 × 512 trial with the original rule loop and one rectangle per live cell took a median 2.9 ms for rules and 20.4 ms for drawing. At 4× CPU throttling it took 11.3 ms and 86.6 ms respectively. That trial used a 35% random fill over 40 frames without trails. The new renderer writes one pixel per cell including fading trails. The rules reuse typed arrays and slide a three-column window across each row.
 
-The final isolated run used headless Chromium on Linux with a 402 × 874 viewport at 2× device scale.
+The round 2 isolated run used headless Chromium on Linux with a 402 × 874 viewport at 2× device scale.
 
 | CPU | Full-board fps | Median step | Median draw | Median / p95 frame | UI generations/s |
 |---|---:|---:|---:|---:|---:|
@@ -27,3 +35,17 @@ The final isolated run used headless Chromium on Linux with a 402 × 874 viewpor
 | 4× throttle | 60.0 | 3.9 ms | 3.3 ms | 16.7 / 18.4 ms | 58.4 |
 
 CPU throttling approximates a slower processor. It cannot reproduce a particular phone’s GPU, thermal limits or browser. Results vary under load. A run overlapping other test work at 4× measured 58.8 fps and 54.4 UI generations/s. No physical phone was available.
+
+## Mobile browser checks
+
+The Actions matrix checks the generated page, unit tests, HTTP and file play, mobile controls, generated camera feed and performance on each push. Manual workflow runs also include the full ten-minute memory test.
+
+The memory check uses the full board at the maximum speed with four touch edits every 30 seconds. After four minutes the 32-entry undo history is full. The test reports the sum of resident memory for the Playwright process tree, which includes shared pages and browser overhead. It flags a stall, a page exception or growth over 192 MiB after warm-up. This is a coarse regression check. The Linux run below used concurrent browsers without camera capture.
+
+| Engine | Start | 4 min | 10 min |
+|---|---:|---:|---:|
+| WebKit | 539 MiB | 592 MiB | 606 MiB |
+| Firefox | 747 MiB | 740 MiB | 754 MiB |
+| Chromium | 690 MiB | 712 MiB | 715 MiB |
+
+Switching to a simulated hidden tab stopped canvas draws and released the camera track. An actual iPhone is still needed to assess memory pressure, battery use, thermal throttling, Safari toolbar changes, gestures near the screen edges, the keyboard and native sharing.

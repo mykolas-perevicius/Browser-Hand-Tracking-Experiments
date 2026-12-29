@@ -1,27 +1,36 @@
 """Run against the local server. Save screenshots and a decoded timelapse."""
 
-import shutil
+import base64
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
+from engines import ENGINE, PHONE, launch
 from playwright.sync_api import expect, sync_playwright
 
 url, output = sys.argv[1:]
 out = Path(output)
 out.mkdir(parents=True, exist_ok=True)
+offline = url == "file"
+if offline:
+    standalone = out / "standalone.html"
+    standalone.write_bytes(Path("index.html").read_bytes())
+    url = standalone.resolve().as_uri()
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
-    phone = {"width": 402, "height": 874}
+    browser = launch(pw)
+    page = browser.new_page(**PHONE)
+    phone = PHONE["viewport"]
     desktop = {"width": 1280, "height": 820}
-    page = browser.new_page(viewport=phone, device_scale_factor=2, has_touch=True)
     errors, requests = [], []
     page.on("pageerror", lambda e: errors.append(e))
     page.context.on("request", lambda r: requests.append(r.url))
     page.add_init_script(
         'navigator.mediaDevices.getUserMedia=()=>{throw Error("unexpected camera")}'
     )
+    if offline:
+        page.context.route("http*://**", lambda route: route.abort())
     page.goto(url)
     find = page.locator
 
@@ -43,7 +52,10 @@ with sync_playwright() as pw:
         page.keyboard.press("Escape")
         return value
 
+    if offline:
+        expect(find("#camera")).to_be_hidden()
     page.wait_for_timeout(1400)
+    assert int(page.inner_text("#generation")) > 0
     shots("world")
     page.click("#toggle")
     page.click("#clear")
@@ -68,10 +80,10 @@ with sync_playwright() as pw:
         expect(find("dialog")).to_be_visible()
         value = page.input_value("textarea")
         page.keyboard.press("Escape")
-        return page.evaluate(
-            "async link=>(await (await import('./world.mjs')).unpack(new URL(link).hash)).v",
-            value,
-        )
+        data = value.split("#life1=")[1]
+        return zlib.decompress(base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)))[
+            :6
+        ]
 
     initial = viewport()
     page.mouse.move(x + 130, y + 100)
@@ -93,12 +105,39 @@ with sync_playwright() as pw:
     page.mouse.move(x, y)
     page.mouse.wheel(0, -180)
     expect(find("#fit")).not_to_have_text("8×")
+    page.wait_for_function("document.querySelector('canvas').width < 64")
     span = int(find("canvas").get_attribute("width"))
-    client = page.context.new_cdp_session(page)
+    client = page.context.new_cdp_session(page) if ENGINE == "chromium" else None
+
+    def touch(kind, points):
+        if client:
+            client.send(
+                "Input.dispatchTouchEvent", {"type": kind, "touchPoints": points}
+            )
+            return
+        # Playwright exposes native tap but no portable multi-touch transport.
+        page.evaluate(
+            """([kind,points])=>{
+          const canvas=document.querySelector('canvas');
+          const active=window.activeTouches??=new Map();
+          const type={touchStart:'pointerdown',touchMove:'pointermove',touchEnd:'pointerup'}[kind];
+          if(!points.length)points=Array.from(active.values());
+          for(const p of points){
+            canvas.dispatchEvent(new PointerEvent(type,{pointerId:p.id+10,pointerType:'touch',
+              clientX:p.x,clientY:p.y,bubbles:true,cancelable:true}));
+            if(type==='pointerup')active.delete(p.id);else active.set(p.id,p);
+          }
+        }""",
+            [kind, points],
+        )
+
     for kind, r in [("touchStart", 40), ("touchMove", 69), ("touchEnd", 0)]:
         points = [{"x": x + i * r, "y": y, "id": i + 1} for i in (-1, 1)] if r else []
-        client.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
-    page.wait_for_timeout(100)
+        touch(kind, points)
+    page.wait_for_function(
+        "span=>document.querySelector('canvas').width<span", arg=span
+    )
+    assert page.evaluate("visualViewport.scale===1 && window.scrollY===0")
     assert int(find("canvas").get_attribute("width")) < span
     population(0)
     for kind, offset in [
@@ -108,7 +147,7 @@ with sync_playwright() as pw:
         ("touchEnd", None),
     ]:
         points = [] if offset is None else [{"x": x + offset, "y": y, "id": 1}]
-        client.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+        touch(kind, points)
     page.wait_for_timeout(100)
     assert int(page.inner_text("#population")) >= 6
     page.click("#undo")
@@ -155,9 +194,16 @@ with sync_playwright() as pw:
     page.click("#share")
     expect(find("dialog")).to_be_visible()
     link = page.input_value("textarea")
-    assert link.startswith(url + "#life1=")
+    assert link.startswith(("" if offline else url) + "#life1=")
     page.keyboard.press("Escape")
     page.click("#clear")
+    if offline:
+        page.click("#rle")
+        page.fill("textarea", link)
+        page.click("#load")
+        population(5)
+        page.click("#clear")
+        link = url + link
     page.goto(link)
     population(5)
     assert rle() == before
@@ -191,6 +237,6 @@ with sync_playwright() as pw:
     expect(find("dialog")).to_be_visible()
     shots("share")
     assert not errors, errors
-    assert all(r.startswith(url) for r in requests), requests
+    assert all(r.startswith((url, "blob:")) for r in requests), requests
     print("Browser checks passed")
     browser.close()
