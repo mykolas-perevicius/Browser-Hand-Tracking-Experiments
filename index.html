@@ -1,46 +1,77 @@
-<!DOCTYPE html>
-<html>
-<head>
-
-  <script src="https://cdn.jsdelivr.net/npm/p5@1.4.0/lib/p5.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/handpose"></script> 
-    
-
-
-  <style>
-    body { margin: 0; }
-    #overlay {
-      position: absolute;
-      top: 0; left: 0;
-      width: 100%; height: 100%; 
-    }
-    #webcam-video, #p5-canvas {
-      position: absolute;
-      top: 0; left: 0;
-      width: 100%; height: 100%;
-    }
-    #toggleButton {
-      position: absolute;
-      top: 10px; left: 10px;
-      padding: 5px 10px;
-      background-color: #eee;
-      border: 1px solid #ccc;
-      cursor: pointer;
-    }
-  </style>
-</head>
-
-<body>
-
-  <div id="overlay">
-    <video id="webcam-video" autoplay></video>
-    <canvas id="p5-canvas"></canvas>
-  </div>
-
-  <button id="toggleButton">Toggle Background</button>
-  <script src="sketch.js"></script>
-
-</body>
-
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Conway’s Game of Life</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="sketch.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <svg class="logo" viewBox="0 0 11 11" fill="currentColor">
+          <path d="M4 0h3v3H4zM8 4h3v3H8zM0 8h3v3H0zM4 8h3v3H4zM8 8h3v3H8z" />
+        </svg>
+        <h1><small>Conway’s</small>Game of Life</h1>
+        <span id="state">Running</span>
+      </header>
+      <div class="layout">
+        <section>
+          <div class="board">
+            <video hidden muted playsinline></video>
+            <canvas
+              width="720"
+              height="720"
+              aria-label="Life board. Drag to paint cells."
+            ></canvas>
+            <i hidden></i>
+          </div>
+          <div class="stats">
+            Generation <b id="generation">0</b>
+            <span>Live cells <b id="population">0</b></span>
+          </div>
+        </section>
+        <aside>
+          <div class="row">
+            <button id="toggle">
+              <svg viewBox="0 0 24 24">
+                <path id="symbol" d="M8 5v14M16 5v14" stroke-width="4" /></svg
+              ><span>Pause</span>
+            </button>
+            <button id="step">
+              <svg viewBox="0 0 24 24"><path d="M5 5v14l10-7zM19 5v14" /></svg
+              >Step
+            </button>
+            <button id="clear">
+              <svg viewBox="0 0 24 24">
+                <path
+                  d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"
+                /></svg
+              >Clear
+            </button>
+          </div>
+          <label
+            >Speed
+            <input type="range" min="1" max="24" value="8" id="speed" /><output
+              >8 gen/s</output
+            ></label
+          >
+          <h2>Starting patterns</h2>
+          <div id="patterns"></div>
+          <p class="hint">Tap or drag on the grid to paint.</p>
+          <button id="camera">
+            <svg viewBox="0 0 24 24">
+              <rect x="2" y="5" width="14" height="14" rx="3" />
+              <path d="M16 10l6-4v12l-6-4" /></svg
+            ><span>Paint with camera</span>
+          </button>
+          <p id="message" role="status">
+            Camera optional · Video stays on this device
+          </p>
+        </aside>
+      </div>
+    </main>
+  </body>
 </html>

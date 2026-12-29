@@ -1,259 +1,179 @@
-let video; let model; let isBackgroundVisible = true;
-let prevHandPosition; let prevHandPositions = []; // Array to store previous positions
-let gridWidth, gridHeight; let cellSize;
-let gameOfLifeGrid = [];
+import { Life } from "./life.mjs";
+import { setupCamera } from "./camera.js";
 
-async function setup() {
-  width = 640
-  height = 480
-  createCanvas(width, height); 
-  video = createCapture(VIDEO, videoReady);
-  video.size(width, height);
-  video.hide(); 
-  try {
-    model = await handpose.load();
-    // console.log("MODEL LOADED.");
-    initializeGameOfLife();
-  } catch (error) {
-    console.error("Error loading model:", error);
+const $ = (selector) => document.querySelector(selector);
+const canvas = $("canvas");
+const ctx = canvas.getContext("2d");
+const size = 60;
+const life = new Life(size, size);
+const trails = new Uint8Array(size * size);
+const colors = ["", "#292047", "#483174", "#6147aa", "#8570de", "#77f9c1"];
+let running = true;
+let last = performance.now();
+
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  let population = 0;
+  life.cells.forEach((alive, index) => {
+    population += alive;
+    if (alive) trails[index] = 5;
+    if (!trails[index]) return;
+    ctx.fillStyle = colors[trails[index]];
+    ctx.fillRect(
+      (index % size) * 12 + 1,
+      Math.floor(index / size) * 12 + 1,
+      10,
+      10,
+    );
+  });
+  $("#population").textContent = population;
+  $("#generation").textContent = life.generation;
+}
+
+function advance() {
+  for (let i = 0; i < trails.length; i++) if (trails[i]) trails[i]--;
+  life.step();
+  render();
+}
+
+function animate(now) {
+  const interval = 1000 / $("#speed").value;
+  if (running && now - last >= interval) {
+    last = now - ((now - last) % interval);
+    advance();
   }
-  document.getElementById('toggleButton').addEventListener('click', toggleBackground);
+  requestAnimationFrame(animate);
 }
 
-function videoReady() {
-  console.log("Video stream ready!");
+function setRunning(value) {
+  running = value;
+  last = performance.now();
+  $("#state").classList.toggle("paused", !running);
+  $("#state").textContent = running ? "Running" : "Paused";
+  $("#toggle span").textContent = running ? "Pause" : "Play";
+  $("#symbol").setAttribute("d", running ? "M8 5v14M16 5v14" : "M6 5v14l12-7z");
 }
 
-function toggleBackground() {
-  isBackgroundVisible = !isBackgroundVisible;
+$("#toggle").onclick = () => setRunning(!running);
+$("#step").onclick = () => {
+  setRunning(false);
+  advance();
+};
+$("#speed").oninput = (e) => ($("output").value = e.target.value + " gen/s");
+
+function clear() {
+  life.clear();
+  trails.fill(0);
+  render();
+}
+$("#clear").onclick = clear;
+
+function put(x, y) {
+  if (x >= 0 && y >= 0 && x < size && y < size) life.cells[y * size + x] = 1;
 }
 
-function draw() {
-  if (isBackgroundVisible) {
-    background(0); 
+const patterns = {
+  Scatter: ["1000101", "0011000", "1100010", "0001011", "0100100"],
+  Gliders: ["010", "001", "111"],
+  Pulsar: [
+    "0011100011100",
+    "0000000000000",
+    "1000010100001",
+    "1000010100001",
+    "1000010100001",
+    "0011100011100",
+  ],
+  Acorn: ["0100000", "0001000", "1100111"],
+};
+patterns.Pulsar.push("0000000000000", ...patterns.Pulsar.slice().reverse());
+
+function eachCell(rows, fn) {
+  rows.forEach((row, y) =>
+    [...row].forEach((cell, x) => {
+      if (cell === "1") fn(x, y);
+    }),
+  );
+}
+
+function seed(name) {
+  clear();
+  if (name === "Scatter") {
+    // Leave open space between small colonies.
+    for (let y = 4; y < size; y += 10)
+      for (let x = 4; x < size; x += 10) {
+        if (Math.random() < 0.25) continue;
+        for (let i = 0; i < 25; i++)
+          put(
+            x + Math.floor(Math.random() * 7) - 3,
+            y + Math.floor(Math.random() * 7) - 3,
+          );
+      }
+  } else if (name === "Acorn") {
+    eachCell(patterns.Acorn, (x, y) => put(27 + x, 29 + y));
   } else {
-    background(0, 0, 0, 0); 
-    image(video, 0, 0, width, height); 
+    const rows = patterns[name];
+    const spacing = name === "Pulsar" ? 20 : 12;
+    const offset = Math.floor((spacing - rows.length) / 2);
+    for (let i = offset; i < size; i += spacing)
+      for (let j = offset; j < size; j += spacing)
+        eachCell(rows, (x, y) => put(i + x, j + y));
   }
-  if (model) {
-    drawGameOfLife();
-    updateGameOfLife();
-    detectHands();
-  } else {
-    setTimeout(() => {
-      console.log("MODEL IS NOT LOADED!");
-    }, 5000);
-    
-  }
-  
-  // ... interactWithGameOfLife(handPosition) ...
+  render();
 }
 
-async function detectHands() {
-  if (!model) return; 
-  const predictions = await model.estimateHands(video.elt);
-  if (predictions.length > 0) { 
-    drawTracking(predictions); 
-  } 
+for (const [name, rows] of Object.entries(patterns)) {
+  const button = document.createElement("button");
+  let pixels = "";
+  eachCell(
+    rows,
+    (x, y) => (pixels += `<rect x="${x}" y="${y}" width=".84" height=".84"/>`),
+  );
+  button.innerHTML = `<svg aria-hidden="true" viewBox="0 0 ${rows[0].length} ${rows.length}">${pixels}</svg>${name}`;
+  button.onclick = () => seed(name);
+  $("#patterns").append(button);
 }
 
-
-function drawTracking(predictions) { 
-
-  // console.log("DRAW TRACKING");
-
-  for (let i = 0; i < predictions.length; i++) { 
-    const landmarks = predictions[i].landmarks;
-
-    let smoothedPosition = calculateSmoothedPosition(landmarks, i); 
-    // console.log("SMOOTHED POSITION");
-
-    if (prevHandPositions[i]) {
-      // console.log("PREV HAND POSITIONS");
-      spawnLifeAroundPoint(smoothedPosition);
-      // console.log("SPAWN LIFE")
+// Interpolate between events to keep fast strokes connected.
+function brush() {
+  let previous;
+  return (point) => {
+    if (!point) {
+      previous = null;
+      return;
     }
-    
-    drawLandmarks(landmarks); 
-
-    // ... (Use smoothedPosition for your dot drawing: Example)
-    drawDot(smoothedPosition);
-
-  }
-}
-
-function calculateSmoothedPosition(landmarks, handIndex) {
-  const avgX = average(landmarks.map(l => l[0]));
-  const avgY = average(landmarks.map(l => l[1]));
-
-  if (prevHandPositions[handIndex]) {
-    prevHandPositions[handIndex].x = 0.8*prevHandPositions[handIndex].x + 0.2*avgX;
-    prevHandPositions[handIndex].y = 0.8*prevHandPositions[handIndex].y + 0.2*avgY;
-  } else {
-    prevHandPositions[handIndex] = createVector(avgX, avgY);
-  }
-  return prevHandPositions[handIndex];
-}
-
-
-function drawLandmarks(landmarks) {
-  for (const landmark of landmarks) {
-    noStroke(); 
-    fill(0, 255, 0); 
-    ellipse(landmark[0], landmark[1], 5, 5);
-  }
-}
-
-function drawDot(position) {
-  noStroke(); // No border for the dot
-  fill(255, 0, 0); // Red color
-  ellipse(position.x, position.y, 10, 10); // Draw a circle 10 pixels wide
-}
-
-function average(arr) {
-  return arr.reduce((sum, val) => sum + val, 0) / arr.length;
-}
-
-function spawnLifeAroundPoint(handPosition) { 
-  const cellSize = width / gridWidth;  
-
-  // Convert hand position to grid coordinates
-  const gridX = Math.floor(handPosition.x / cellSize); 
-  const gridY = Math.floor(handPosition.y / cellSize); 
-
-  const clusterSize = 8; // min 2
-  const aliveProbability = 0.666; // Percentage chance for a cell to be alive 
-
-  // Iterate over the cluster area
-  for (let i = -Math.floor(clusterSize / 2); i <= Math.floor(clusterSize / 2); i++) {
-    for (let j = -Math.floor(clusterSize / 2); j <= Math.floor(clusterSize / 2); j++) {
-      let clusterX = gridX + i;
-      let clusterY = gridY + j;
-
-       // Ensure the target grid cell is within bounds (with wrap-around)
-      if (clusterX < 0) {
-          clusterX = gridWidth - 1; 
-      } else if (clusterX >= gridWidth) {
-          clusterX = 0; 
-      }
-
-      if (clusterY < 0) {
-          clusterY = gridHeight - 1; 
-      } else if (clusterY >= gridHeight) {
-          clusterY = 0; 
-      }
-
-      // Randomly set the cell to alive
-      if (Math.random() < aliveProbability) {
-        gameOfLifeGrid[clusterX][clusterY] = 1; 
-        // fill(255, 0, 255); 
-        rect(clusterX * cellSize, clusterY * cellSize, cellSize, cellSize); 
-      }
+    const x = Math.floor(point.x * size),
+      y = Math.floor(point.y * size);
+    const dx = x - (previous?.x ?? x),
+      dy = y - (previous?.y ?? y);
+    const steps = Math.max(1, Math.abs(dx), Math.abs(dy));
+    for (let i = 0; i < steps; i++) {
+      const a = x - Math.round((dx * i) / steps),
+        b = y - Math.round((dy * i) / steps);
+      put(a, b);
+      for (let j = 0; j < 9; j++)
+        if (Math.random() < 0.55)
+          put(a + (j % 3) - 1, b + Math.floor(j / 3) - 1);
     }
-  }
+    previous = { x, y };
+    render();
+  };
 }
 
-function initializeGameOfLife() {
-  // console.log("initializeGameOfLife called");
-
-  gridWidth = 320; 
-  gridHeight = 240;
-  cellSize = width / gridWidth;
-
-  gameOfLifeGrid = [];
-
-  // Initialize grid (all cells initially dead)
-  // console.log("Grid initial state:");
-  for (let i = 0; i < gridWidth; i++) {
-    // let rowLog = "Row " + i + ": ";
-    gameOfLifeGrid[i] = []; 
-    for (let j = 0; j < gridHeight; j++) {
-      gameOfLifeGrid[i][j] = 0; // All cells start dead
-      // rowLog += gameOfLifeGrid[i][j] + ", ";
-    }
-    // console.log(rowLog)
-  }
-}
-
-function updateGameOfLife() {
-  const nextGrid = []; // Create a temporary grid to store the next state
-  // console.log("updateGameOfLife called");
-
-  for (let i = 0; i < gridWidth; i++) {
-    nextGrid[i] = [];
-    for (let j = 0; j < gridHeight; j++) {
-      const state = gameOfLifeGrid[i][j];
-      let liveNeighbors = countLiveNeighbors(i, j);
-      // console.log("Cell:", i, j, "State:", state, "Neighbors:", liveNeighbors);
-      
-     // Apply the Game of Life rules:
-     if (state === 0 && liveNeighbors === 3) {
-       nextGrid[i][j] = 1; // Reproduction
-     } else if (state === 1 && (liveNeighbors < 2 || liveNeighbors > 3)) {
-       nextGrid[i][j] = 0; // Underpopulation or Overpopulation
-     } else {
-       nextGrid[i][j] = state; // Stasis
-     }
-   }
-  }
-
-  gameOfLifeGrid = nextGrid; // Update the main grid
-}
-
-function countLiveNeighbors(x, y) {
-  let count = 0;
-  for (let i = -1; i <= 1; i++) {
-    for (let j = -1; j <= 1; j++) {
-      let neighborX = x + i;
-      let neighborY = y + j;
-
-      // Check grid boundaries (using wrap-around):
-      // console.log("Live Neighbor BEFORE WRAP Count:", count, "X:", neighborX, "Y:", neighborY);
-
-      if (neighborX < 0) {
-          neighborX = gridWidth - 1; // Wrap to the right edge
-      } else if (neighborX >= gridWidth) {
-          neighborX = 0; // Wrap to the left edge
-      }
-
-      if (neighborY < 0) {
-          neighborY = gridHeight - 1; // Wrap to the bottom edge
-      } else if (neighborY >= gridHeight) {
-          neighborY = 0; // Wrap to the top edge
-      }
-
-      // Skip checking the cell itself
-      if (i !== 0 || j !== 0) {
-        count += gameOfLifeGrid[neighborX][neighborY];
-        //  console.log("Live Neighbor AFTER WRAP Count:", count, "X:", neighborX, "Y:", neighborY);
-      }
-    }
-  }
-  return count;
-}
-
-
-function drawGameOfLife() {
-  // console.log("drawGameOfLife called");
-  // Draw grid lines
-  // noFill();
-  // stroke(100); // Gray color
-  // for (let i = 0; i <= gridWidth; i++) { // Use <= to draw the last line
-  //   line(i * cellSize, 0, i * cellSize, height);
-  // }
-  // for (let j = 0; j <= gridHeight; j++) { // Use <= to draw the last line
-  //   line(0, j * cellSize, width, j * cellSize);  
-  // }
-
-  // Draw cells
-  noFill();
-  stroke(100); // Gray color for the grid
-  for (let i = 0; i < gridWidth; i++) {
-    for (let j = 0; j < gridHeight; j++) {
-       if (gameOfLifeGrid[i][j] == 1) {
-         fill(255); // White cells
-         rect(i * cellSize, j * cellSize, cellSize, cellSize); 
-       }
-    }
-  }
-}
+const paint = brush();
+canvas.onpointerdown = (event) => {
+  if (!event.isPrimary) return;
+  canvas.setPointerCapture(event.pointerId);
+  paint(null);
+  canvas.onpointermove(event);
+};
+canvas.onpointermove = (event) => {
+  if (!canvas.hasPointerCapture(event.pointerId)) return;
+  const box = canvas.getBoundingClientRect();
+  paint({
+    x: (event.clientX - box.left) / box.width,
+    y: (event.clientY - box.top) / box.height,
+  });
+};
+setupCamera(brush());
+seed("Scatter");
+requestAnimationFrame(animate);

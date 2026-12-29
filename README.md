@@ -1,54 +1,24 @@
-# Game of Life Hand Painting
+# Conway’s Game of Life
 
-An open-source foundation for creating interactive Game of Life simulations using hand-tracking.
+From the repository folder, run the first line and open the second in a browser.
 
-[![Project Demo](life-hand-painting-demo.gif)](life-hand-painting-demo.gif) 
+```text
+python3 -m http.server 8000
+http://localhost:8000/
+```
 
-**Features**
+Tap or drag to paint. Mint squares are alive. Purple trails show where cells recently died. The 60 × 60 board wraps at every edge and starts with scattered colonies at eight generations per second. Pause to draw, Step to advance once, or choose a pattern to replace the board. Clear and the patterns preserve the current play state.
 
-*   Hand-gesture controlled spawning of cells onto the Game of Life grid. 
-*   Implementation of classic Conway's Game of Life rules.
-*   Customizable cell cluster spawning with adjustable density and aliveness probabilities.
-*   Integration with a live video feed for interactive overlay.
+## Optional camera
 
-**Technologies**
+On localhost or HTTPS, choose **Paint with camera** and move your index fingertip. The preview is mirrored. Stop camera releases the stream. Mouse and touch work even if permission is refused or tracking cannot load.
 
-*   Handpose 
-*   p5.js
+Only camera mode downloads MediaPipe Tasks Vision 1.5.0 (JavaScript and WebAssembly from jsDelivr) and Google’s Hand Landmarker float16 model v1. A worker checks the model’s SHA-256 before loading it and processes one frame at a time. Frames and landmarks stay on the device. No audio is requested.
 
-**Setup (Apache)**
+```text
+hand_landmarker.task  fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1
+```
 
-**Prerequisites:**
-*   An Apache web server configured to serve files from a designated directory.
-*   Git installed
+## Checks
 
-**Instructions**
-
-1.  **Clone the Repository:**  Using administrator permissions, clone this repository into your Apache server's web-accessible directory (typically `/Library/WebServer/Documents` on macOS):
-
-    ```bash
-    sudo git clone [https://github.com/your-username/game-of-life-hand-painting](https://github.com/your-username/game-of-life-hand-painting) /Library/WebServer/Documents
-    ``` 
-
-2.  **Install Dependencies (if applicable):**  If the project includes server-side dependencies, navigate to the project directory and install them using npm:
-
-    ```bash
-    cd /Library/WebServer/Documents/game-of-life-hand-painting
-    sudo npm install 
-    ```
-
-3.  **Start the Apache Server:**  Start your Apache server:
-
-    ```bash
-     sudo apachectl start
-    ```
-
-4.  **Access the Project:** Open a web browser and navigate to `http://localhost/game-of-life-hand-painting` (or the appropriate URL based on your server configuration).
-
-5.  **Stop the Apache Server:** To stop the server, use: 
-
-    ```bash
-    sudo apachectl stop
-    ``` 
-
-**Note:**  Setup instructions might differ slightly for Windows or Linux-based Apache servers.  Refer to the Apache documentation for your specific operating system. 
+Run `node --test` with Node 20 or later for the Life rules. See [browser checks](tests/README.md) for the generated camera feed, screenshots and frame timing.
