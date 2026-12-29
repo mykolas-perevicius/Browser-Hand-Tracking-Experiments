@@ -1,0 +1,61 @@
+name: Life browser checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  browsers:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, firefox, chromium]
+    env:
+      ENGINE: ${{ matrix.engine }}
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      LP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify standalone page and rules
+        run: |
+          npm ci
+          npm run build
+          git diff --exit-code -- index.html
+          node --test
+      - name: Install browser and test tools
+        run: |
+          pip install playwright==1.62.0 psutil==7.2.2
+          python -m playwright install --with-deps "$ENGINE"
+          sudo apt-get install -y ffmpeg xvfb xauth
+          sh tests/poses.sh /tmp/poses
+      - name: Check play, sharing, camera and rendering
+        run: |
+          python -m http.server 8000 --bind 127.0.0.1 >/tmp/server.log 2>&1 &
+          url=http://127.0.0.1:8000/
+          curl --retry 8 --retry-connrefused -fsS "$url" -o /dev/null
+          python tests/browser.py "$url" /tmp/screens
+          python tests/browser.py file /tmp/screens/file
+          python tests/mobile.py "$url" /tmp/screens
+          xvfb-run -a python tests/camera.py "$url" /tmp/poses /tmp/screens
+          python tests/performance.py "$url"
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            python tests/soak.py "$url"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.engine }}-screens
+          path: /tmp/screens
