@@ -9,6 +9,8 @@ python3 -m playwright install --with-deps "$ENGINE"
 python3 tests/browser.py http://localhost:8000/ /tmp/screens
 python3 tests/browser.py file /tmp/screens/file
 python3 tests/mobile.py http://localhost:8000/ /tmp/screens
+python3 tests/listen.py http://localhost:8000/ /tmp/screens/listen
+python3 tests/listen.py file /tmp/screens/file/listen
 sh tests/poses.sh /tmp/poses
 xvfb-run -a python3 tests/camera.py http://localhost:8000/ /tmp/poses /tmp/screens
 python3 tests/performance.py http://localhost:8000/
@@ -20,6 +22,16 @@ All three engines use a 402 × 874 touch viewport at 2× scale and a desktop scr
 The mobile check simulates safe-area insets, visual viewport changes, visibility and the Web Share API. It verifies the handoff under user activation without sharing anything. The browser check exercises editing and exports. It saves desktop and phone screenshots, reloads a share link, checks RLE export and import, and decodes the downloaded video to verify that frames change.
 
 The camera check crops examples from the [HaGRID gesture chart](https://github.com/hukenovs/hagrid/blob/1f2ff7b2a6e648ad50328e565428bb1130cced01/images/gestures.png) outside the repository. A moving canvas stream stands in for the webcam. The real MediaPipe model processes the pixels in a worker or the local page fallback. The test watches for false actions during a fist, grip, pointing finger, peace sign, blank frame and brief gestures. A sustained open palm must pause once, and a sustained thumb-to-index pinch must paint. The last check deliberately supplies a corrupt model, so an invalid checksum message is expected. These samples do not cover every hand, light level or camera angle.
+
+## Listen and Daily
+
+On a headless Linux desktop start PulseAudio with `pulseaudio --start --exit-idle-time=-1` if there is no running audio server. Firefox needs an output device for its Web Audio clock to advance. A virtual sink works.
+
+The timing check simulates ten minutes of irregular scheduler calls per mood and a long stall. It checks absolute attack times, scale membership and stereo direction. With a full board each step can trigger two new voices lasting 2.85 steps each. At most six notes sound together. Each voice mixes several sine waves.
+
+The browser test also records real oscillator start times, checks that opening a link stays silent, mutes the graph, hides the tab and plays both sequences. It decodes all four 30-second downloads and checks sample count, sample rate, stereo separation, peak level and non-silent intervals. These measurements cannot judge musical taste or speaker quality.
+
+For each UTC date from today through 60 days ahead, a solver independently finds five moves in the initial cells and verifies the score with the Life engine. The board contains 38 blocks and 11 blinkers. Extending a blinker to a line of four produces six cells after one generation. The 6-cell spacing prevents adjacent groups from interfering. Five isolated extensions give 185 + 5 × 3 = 200. The browser test also enters today's solution by touch and verifies the shareable text and Undo.
 
 ## Measuring the 512 × 512 world
 

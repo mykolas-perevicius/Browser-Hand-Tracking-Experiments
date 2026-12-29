@@ -447,7 +447,7 @@ textarea {
     margin: 8px 0;
   }
   main:has(#transform:not([hidden])) .board {
-    width: min(100%, 36svh);
+    width: min(100%, 33svh);
     margin: auto;
   }
   .actions {
@@ -522,4 +522,154 @@ dialog.compact #editor .row {
 #native {
   background: var(--mint);
   color: #092219;
+}
+nav.row {
+  margin: 12px 0;
+  gap: 4px;
+  background: #141421;
+  border-radius: 12px;
+  padding: 3px;
+}
+nav button {
+  height: 38px;
+  background: transparent;
+  border-color: transparent;
+  color: #c4bfd9;
+  font-size: 13px;
+}
+nav button svg {
+  width: 16px;
+}
+#listen[aria-pressed="true"],
+#sound,
+#check,
+#result {
+  color: #1a1233;
+  background: var(--purple);
+}
+#sweep,
+#picks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+.beam {
+  position: absolute;
+  width: 12%;
+  height: 100%;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, #ddc4ff32);
+  border-right: 1.5px solid #edd7ff;
+}
+.spark,
+.pick {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: max(6px, 100% / var(--span));
+  aspect-ratio: 1;
+  background: #fffbe1;
+  box-shadow: 0 0 10px 5px #adffe4b8;
+  border-radius: 30%;
+}
+.pick {
+  background: #ffcc80;
+  box-shadow: 0 0 4px 1px #ffb651;
+}
+#studio button,
+#challenge button {
+  font-size: 13px;
+  height: 39px;
+}
+#studio p,
+#challenge p {
+  margin: 10px 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+#instrument {
+  font-size: 12px !important;
+  color: var(--mint);
+}
+#studio label {
+  flex: 3;
+  border: 0;
+  padding: 0;
+  font-size: 13px;
+  gap: 9px;
+}
+#volume {
+  width: 100%;
+}
+#songs {
+  margin: 10px 0;
+}
+#songs button:before {
+  content: "♫";
+  color: var(--mint);
+  font-size: 17px;
+}
+#wav,
+#result {
+  width: 100%;
+  margin-top: 5px;
+}
+#progress {
+  text-align: center;
+  color: var(--mint);
+  padding: 14px 0;
+  font-size: 15px;
+}
+#challenge details {
+  color: #d9bfef;
+  margin: 18px 0;
+  text-align: center;
+  cursor: pointer;
+}
+#challenge h3,
+#challenge h2 {
+  text-align: center;
+}
+body:has(#challenge:not([hidden])) :is(#playback, .actions, #camera, #message),
+body:has(#studio:not([hidden])) .actions {
+  display: none;
+}
+@media (max-width: 869px) {
+  nav.row {
+    margin: 5px 0 7px;
+  }
+  nav button {
+    height: 34px;
+  }
+  .board {
+    width: min(
+      100%,
+      max(250px, 100svh - var(--safe-top) - var(--safe-bottom) - 519px)
+    );
+  }
+  main:has(#challenge:not([hidden])) .board {
+    width: 100%;
+  }
+  #studio p {
+    margin: 7px 0;
+  }
+  #songs {
+    margin: 6px 0;
+  }
+}
+@media (max-width: 869px) {
+  main:has(#studio:not([hidden])) .board {
+    width: min(
+      100%,
+      max(245px, 100svh - var(--safe-top) - var(--safe-bottom) - 552px)
+    );
+  }
+}
+body:has(#studio:not([hidden])):not(:has(#camera[aria-pressed="true"]))
+  :is(#camera, #message) {
+  display: none;
+}
+body:has(#studio:not([hidden])) #camera {
+  margin-top: 6px;
 }

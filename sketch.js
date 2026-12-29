@@ -1,3 +1,6 @@
+import { player, wave } from "./listen.js";
+import { moods, phrases, sequence } from "./score.mjs";
+import { budget, puzzle, resultText, target, today } from "./daily.mjs";
 import { saveGif } from "./gif.js";
 import { Life } from "./life.mjs";
 import {
@@ -19,8 +22,8 @@ import { setupCamera } from "./camera.js";
 const $ = (s) => document.querySelector(s);
 const canvas = $("canvas"),
   render = renderer(canvas);
-const life = new Life(N, N),
-  edits = new History();
+let life = new Life(N, N);
+const edits = new History();
 let v = view(),
   mode = "paint",
   pattern,
@@ -38,6 +41,7 @@ function refresh(advance = false, reset = false) {
 }
 function move(next) {
   v = next;
+  picks();
   $("#fit").textContent = Number((N / v.span).toFixed(1)) + "×";
   $(".board").classList.toggle("far", v.span > 100);
   dirty = true;
@@ -47,6 +51,7 @@ function advance() {
   refresh(true);
 }
 function animate(now) {
+  if (audible) music.paint();
   const interval = 1000 / speed.value;
   if (running && now - last >= interval - 0.25) {
     last = Math.max(last + interval, now - interval * 0.9);
@@ -79,6 +84,7 @@ $("#clear").onclick = () => {
   refresh(false, true);
 };
 $("#undo").onclick = () => {
+  if (day) return undoDay();
   move(edits.restore(life));
   play(false);
   previous = null;
@@ -171,6 +177,7 @@ function stroke([x, y], from) {
   return [x, y];
 }
 function draw(point) {
+  if (day) return editDay(point);
   if (mode === "stamp") {
     remember();
     for (const [x, y] of stamp(pattern.points, ...point)) put(x, y);
@@ -190,8 +197,8 @@ controls(canvas, {
   cursor: $("#cursor"),
 });
 let hand;
-setupCamera(
-  (p) => (hand = p && !dialog.open ? stroke(cell(v, p), hand) : null),
+const stopCamera = setupCamera(
+  (p) => (hand = p && !day && !dialog.open ? stroke(cell(v, p), hand) : null),
   () => play(false),
 );
 
@@ -251,6 +258,7 @@ $("#load").onclick = async () => {
       life.clear();
       life.cells.set(snapshot.cells);
       move(snapshot.v);
+      choose(snapshot.mood);
       select("paint");
       refresh(false, true);
       dialog.close();
@@ -293,7 +301,7 @@ $("#load").onclick = async () => {
 let shareData;
 $("#share").onclick = async () => {
   try {
-    const hash = await pack(life.cells, v);
+    const hash = await pack(life.cells, v, mood);
     if (dialog.open) return;
     const local = location.protocol === "file:";
     const link = local ? hash : location.origin + location.pathname + hash;
@@ -377,6 +385,7 @@ async function openLink() {
       const data = await unpack(location.hash);
       life.cells.set(data.cells);
       move(data.v);
+      choose(data.mood);
       play(false);
     } catch {
       notify("Invalid link. Starting a new world.");
@@ -389,6 +398,193 @@ async function openLink() {
   refresh(false, true);
   last = performance.now();
 }
+// Listening changes the instrument and view, never the Life rules.
+const music = player($("#sweep"), () => ({ life, v }));
+let mood = 0,
+  audible = false,
+  day = null,
+  saved;
+const volume = () => Number($("#volume").value) / 100;
+function sound(on) {
+  audible = on;
+  $("#sound").textContent = on ? "Mute" : "Play sound";
+  if (!on) {
+    music.stop();
+    return;
+  }
+  music.start(moods[mood], volume()).catch(() => {
+    sound(false);
+    notify("Audio unavailable. Try Save WAV.");
+  });
+}
+function choose(index) {
+  mood = moods[index] ? index : 0;
+  const m = moods[mood];
+  $("#instrument").textContent =
+    m.scale + " · " + m.bpm + " BPM · " + m.instrument;
+  [...$("#moods").children].forEach((b, i) =>
+    b.setAttribute("aria-pressed", i === mood),
+  );
+  if (audible) sound(true);
+}
+moods.forEach((m, index) => {
+  const b = document.createElement("button");
+  b.textContent = m.name;
+  b.onclick = () => choose(index);
+  $("#moods").append(b);
+});
+choose(0);
+phrases.forEach((phrase, index) => {
+  const b = document.createElement("button");
+  b.textContent = phrase.name;
+  b.onclick = () => {
+    remember();
+    const score = sequence(index);
+    life.clear();
+    life.cells.set(score.cells);
+    move(score.v);
+    refresh(false, true);
+    if (audible) sound(true);
+  };
+  $("#songs").append(b);
+});
+$("#volume").oninput = () => music.volume(volume());
+$("#sound").onclick = () => sound(!audible);
+$("#wav").onclick = async () => {
+  const b = $("#wav"),
+    m = moods[mood];
+  b.disabled = true;
+  b.textContent = "Rendering…";
+  try {
+    const blob = await wave(
+      life,
+      v,
+      m,
+      volume(),
+      running ? Number(speed.value) : 0,
+    );
+    download(blob, "life-" + m.name.toLowerCase() + ".wav");
+  } catch {
+    notify("Could not render this WAV.");
+  } finally {
+    b.disabled = false;
+    b.textContent = "Save 30s WAV";
+  }
+};
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) sound(false);
+});
+window.addEventListener("pagehide", () => sound(false));
+
+function picks() {
+  const holder = $("#picks");
+  holder.replaceChildren();
+  if (!day) return;
+  const done = day.score !== null;
+  if (!done)
+    for (const i of day.added) {
+      const el = document.createElement("div");
+      el.className = "pick";
+      el.style.left = (((i % N) + 0.5 - v.x) * 100) / v.span + "%";
+      el.style.top = ((Math.floor(i / N) + 0.5 - v.y) * 100) / v.span + "%";
+      holder.append(el);
+    }
+  $("#progress").textContent = done
+    ? (day.score >= target ? "Solved! " : "Try again · ") +
+      day.score +
+      " live cells"
+    : day.added.size + " of " + budget + " added";
+  $("#undo").disabled = !day.added.size && !done;
+  $("#check").disabled = done;
+  $("#result").hidden = !done;
+}
+function resetDay(date) {
+  day = puzzle(date);
+  life.clear();
+  life.cells.set(day.cells);
+  $("#date").textContent = day.date + " · UTC";
+  move(day.v);
+  refresh(false, true);
+}
+function editDay([x, y]) {
+  const i = y * N + x;
+  if (day.score !== null || day.cells[i]) return;
+  if (day.added.has(i)) {
+    day.added.delete(i);
+    life.cells[i] = 0;
+  } else if (day.added.size < budget) {
+    day.added.add(i);
+    life.cells[i] = 1;
+  }
+  picks();
+  dirty = true;
+}
+function undoDay() {
+  if (day.score !== null) {
+    life.clear();
+    life.cells.set(day.cells);
+    for (const i of day.added) life.cells[i] = 1;
+    day.score = null;
+  } else {
+    const last = Array.from(day.added).at(-1);
+    if (last !== undefined) {
+      day.added.delete(last);
+      life.cells[last] = 0;
+    }
+  }
+  picks();
+  refresh(false, true);
+}
+$("#check").onclick = () => {
+  if (!day || day.score !== null) return;
+  advance();
+  day.score = Number(populationLabel.textContent);
+  picks();
+};
+$("#retry").onclick = () => resetDay(day.date);
+$("#result").onclick = () => {
+  const message = resultText(day);
+  show(
+    "Daily result",
+    "Copy your score without revealing the solution.",
+    message,
+  );
+  shareData = { text: message };
+  $("#native").hidden = !navigator.share;
+};
+function panel(id) {
+  sound(false);
+  if (day) {
+    day = null;
+    life = saved.life;
+    move(saved.v);
+    play(saved.running);
+    $("#undo").disabled = !edits.entries.length;
+    refresh(false, true);
+    saved = null;
+  }
+  select("paint");
+  previous = null;
+  for (const button of document.querySelectorAll("nav button"))
+    button.setAttribute("aria-pressed", button.id === id);
+  $("#patternPanel").hidden = id !== "library";
+  $("#studio").hidden = id !== "listen";
+  $("#challenge").hidden = id !== "daily";
+  for (const key of ["#toggle", "#step", "#clear", "#rle"])
+    $(key).disabled = id === "daily";
+  if (id === "daily") stopCamera?.();
+  if (id === "daily") {
+    saved = { life, v, running };
+    life = new Life(N, N);
+    play(false);
+    resetDay(today());
+  } else if (id === "listen") sound(true);
+}
+for (const button of document.querySelectorAll("nav button"))
+  button.onclick = () => {
+    if (button.getAttribute("aria-pressed") !== "true") panel(button.id);
+  };
+
 let frame;
 function syncVisibility() {
   cancelAnimationFrame(frame);
@@ -398,6 +594,7 @@ function syncVisibility() {
 openLink().then(() => {
   window.addEventListener("hashchange", () => {
     if (!location.hash) return;
+    panel("library");
     remember();
     play(false);
     life.clear();

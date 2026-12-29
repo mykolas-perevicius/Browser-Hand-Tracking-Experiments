@@ -60,8 +60,10 @@ export class History {
 }
 
 const packetSize = 6 + (N * N) / 8;
-export async function pack(cells, v) {
-  const bytes = new Uint8Array(packetSize);
+export async function pack(cells, v, mood) {
+  // Old snapshots end immediately after the bitset.
+  const bytes = new Uint8Array(packetSize + (mood === undefined ? 0 : 1));
+  if (mood !== undefined) bytes[packetSize] = mood;
   const header = new DataView(bytes.buffer);
   [v.x, v.y, v.span].forEach((n, i) => header.setUint16(i * 2, n));
   for (let i = 0; i < cells.length; i++)
@@ -87,7 +89,7 @@ export async function unpack(hash) {
   const stream = new Blob([compressed])
     .stream()
     .pipeThrough(new DecompressionStream("deflate"));
-  const bytes = new Uint8Array(packetSize);
+  const bytes = new Uint8Array(packetSize + 1);
   let offset = 0;
   const reader = stream.getReader();
   try {
@@ -100,11 +102,13 @@ export async function unpack(hash) {
   } finally {
     await reader.cancel().catch(() => {});
   }
-  if (offset !== packetSize) throw Error("Incomplete link");
+  if (offset < packetSize) throw Error("Incomplete link");
   const header = new DataView(bytes.buffer);
   const v = view(...[0, 2, 4].map((i) => header.getUint16(i)));
   const cells = new Uint8Array(N * N);
   for (let i = 0; i < cells.length; i++)
     cells[i] = (bytes[6 + (i >> 3)] >> (i & 7)) & 1;
-  return { cells, v };
+  return offset === packetSize
+    ? { cells, v }
+    : { cells, v, mood: bytes[packetSize] };
 }

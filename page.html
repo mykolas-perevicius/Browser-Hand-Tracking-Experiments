@@ -54,6 +54,8 @@
               height="64"
               aria-label="Life board. Drag to paint cells."
             ></canvas>
+            <div id="sweep" hidden><div class="beam"></div></div>
+            <div id="picks"></div>
             <i hidden></i>
             <div id="cursor" hidden></div>
             <div id="guide" hidden>
@@ -66,36 +68,95 @@
           </div>
         </section>
         <aside>
-          <div class="row">
-            <button id="toggle">
-              <svg viewBox="0 0 24 24">
-                <path id="symbol" d="M8 5v14M16 5v14" stroke-width="4" /></svg
-              ><span>Pause</span>
-            </button>
-            <button id="step">
-              <svg viewBox="0 0 24 24"><path d="M5 5v14l10-7zM19 5v14" /></svg
-              >Step
-            </button>
-            <button id="clear">
-              <svg viewBox="0 0 24 24">
-                <path
-                  d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"
-                /></svg
-              >Clear
-            </button>
+          <div id="playback">
+            <div class="row">
+              <button id="toggle">
+                <svg viewBox="0 0 24 24">
+                  <path id="symbol" d="M8 5v14M16 5v14" stroke-width="4" /></svg
+                ><span>Pause</span>
+              </button>
+              <button id="step">
+                <svg viewBox="0 0 24 24"><path d="M5 5v14l10-7zM19 5v14" /></svg
+                >Step
+              </button>
+              <button id="clear">
+                <svg viewBox="0 0 24 24">
+                  <path
+                    d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"
+                  /></svg
+                >Clear
+              </button>
+            </div>
+            <label
+              >Speed
+              <input
+                type="range"
+                min="1"
+                max="60"
+                value="8"
+                id="speed"
+              /><output>8 gen/s</output></label
+            >
           </div>
-          <label
-            >Speed
-            <input type="range" min="1" max="60" value="8" id="speed" /><output
-              >8 gen/s</output
-            ></label
-          >
-          <h2>Pattern library</h2>
-          <div id="patterns"></div>
-          <p class="hint" id="hint">Drag across the stars to paint.</p>
-          <div class="row" id="transform" hidden>
-            <button id="rotate">↻ Rotate</button
-            ><button id="flip">⇄ Flip</button><button id="cancel">Done</button>
+          <nav class="row" aria-label="Board modes">
+            <button id="library" aria-pressed="true">Patterns</button>
+            <button id="listen" aria-pressed="false">
+              <svg viewBox="0 0 24 24">
+                <path d="M3 10v4M8 5v14M13 2v20M18 7v10M23 10v4" /></svg
+              >Listen
+            </button>
+            <button id="daily" aria-pressed="false">
+              <svg viewBox="0 0 24 24">
+                <rect x="3" y="5" width="18" height="16" rx="3" />
+                <path d="M8 2v6M16 2v6M3 11h18M9 15l2 2 4-4" /></svg
+              >Daily
+            </button>
+          </nav>
+          <div id="studio" hidden>
+            <div id="moods" class="row"></div>
+            <p id="instrument"></p>
+            <div class="row mix">
+              <button id="sound">Mute</button>
+              <label
+                >Volume<input
+                  id="volume"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="65"
+              /></label>
+            </div>
+            <div class="row" id="songs"></div>
+            <button id="wav">Save 30s WAV</button>
+            <p>Paint higher to play higher notes.</p>
+          </div>
+          <div id="challenge" hidden>
+            <h2 id="date"></h2>
+            <h3>Reach 200 living cells in one step</h3>
+            <p>Tap up to five empty cells. Tap again to remove a choice.</p>
+            <div id="progress" role="status"></div>
+            <div class="row">
+              <button id="check">Run one step</button
+              ><button id="retry">Reset</button>
+            </div>
+            <button id="result" hidden>Share result</button>
+            <details>
+              <summary>Need a hint?</summary>
+              <p>
+                Extend a straight line of three by one cell. Watch how many
+                cells it becomes.
+              </p>
+            </details>
+            <p>Choose Patterns to return to your board.</p>
+          </div>
+          <div id="patternPanel">
+            <div id="patterns"></div>
+            <p class="hint" id="hint">Drag across the stars to paint.</p>
+            <div class="row" id="transform" hidden>
+              <button id="rotate">↻ Rotate</button
+              ><button id="flip">⇄ Flip</button
+              ><button id="cancel">Done</button>
+            </div>
           </div>
           <div class="row actions">
             <button id="rle">RLE</button
@@ -145,6 +206,11 @@
             places a pattern. Shift + arrows pan. Use + and − to zoom, Space to
             play or pause, R to rotate, F to flip and Escape to return to Paint.
             Ctrl or ⌘ + Z undoes an edit.
+          </p>
+          <p>
+            Listen scans 16 strips, left to right. Each mood sets the scale,
+            instrument and tempo. A sequence replaces the board and can be
+            undone. Save WAV renders the next 30 seconds from the current view.
           </p>
           <p>
             Timelapse saves four seconds of future generations from this view.

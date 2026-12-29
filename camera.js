@@ -19,6 +19,7 @@ export function setupCamera(paint, pause) {
     guide.hidden = marker.hidden = video.hidden = true;
     paint(null);
     button.querySelector("span").textContent = "Paint with camera";
+    button.setAttribute("aria-pressed", "false");
     message.textContent = reason;
   }
 
@@ -41,6 +42,7 @@ export function setupCamera(paint, pause) {
 
     const current = (session = {});
     button.querySelector("span").textContent = "Stop camera";
+    button.setAttribute("aria-pressed", "true");
     message.textContent = "Waiting for camera permission…";
     const fail = () => {
       if (current === session) stop(failure);
@@ -162,5 +164,8 @@ export function setupCamera(paint, pause) {
           " Tap or drag to paint.",
       );
     }
+  };
+  return () => {
+    if (session) stop();
   };
 }

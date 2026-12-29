@@ -9,6 +9,25 @@ http://localhost:8000/
 
 A symmetric ring of cells starts evolving immediately. Tap or drag to paint. Mint cells are alive and purple trails mark recent deaths. The world wraps around at 512 × 512 cells and starts at 8 generations per second. Pause for single-cell drawing or keep it running for a wider brush.
 
+## Listen
+
+Tap **Listen** to start the music. The line scans the visible board in 16 eighth notes. Higher cells play higher pitches and the sound moves from left to right. Zoom and pan to change what you hear. Pause Life to loop a drawing, or leave it running to hear new cells take priority. To paint by hand while listening, start the camera first.
+
+| Mood | Scale or chord tones | Tempo | Instrument |
+| --- | --- | ---: | --- |
+| Dawn | D major pentatonic | 80 BPM | Glass bells |
+| Drift | A minor pentatonic | 64 BPM | Soft strings |
+| Grove | G Dorian | 108 BPM | Marimba |
+| Velvet | F major sixth | 92 BPM | Electric keys |
+
+**Fireflies** and **Moonrise** replace the board with repeating phrases. Blocks play the bass and blinkers play the melody. Use Undo to get your drawing back. Mute silences playback and switching away stops the audio. Shared boards remember the mood and open silently.
+
+**Save 30s WAV** renders a new sweep from the left edge, using the current view, mood, volume and simulation speed. A paused board stays still. The export runs on a copy, so edits while it renders do not affect the file. Web Audio synthesizes every note locally. No samples, microphone or recording service are used.
+
+## Daily
+
+Everyone gets the same board for the current UTC date. Tap up to five empty cells to reach 200 live cells in one generation. Tap a choice again to remove it. **Run one step** scores your attempt. Undo returns to your choices and Reset starts the puzzle over. Share result copies a text score or opens your device’s share sheet. Return to Patterns to recover the board you were playing before the challenge.
+
 ## Explore and share
 
 - Pinch or scroll over the board to zoom. Drag in Pan mode, Shift-drag, middle-drag or move two fingers together to pan. Tap the zoom number to see the whole world.
@@ -36,4 +55,4 @@ Edit `page.html`, `style.css` and the source modules. With Node 22 or later run 
 
 ## Checks
 
-Run `node --test` with Node 20 or later for rules, patterns, navigation, history, gestures, RLE and sharing. See [browser checks](tests/README.md) for the generated camera feed, screenshots and frame timing.
+Run `node --test` with Node 20 or later for rules, patterns, navigation, history, gestures, RLE, music, sharing and daily solutions. See [browser checks](tests/README.md) for the generated camera feed, screenshots and frame timing.

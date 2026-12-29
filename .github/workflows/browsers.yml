@@ -39,7 +39,7 @@ jobs:
         run: |
           pip install playwright==1.62.0 psutil==7.2.2
           python -m playwright install --with-deps "$ENGINE"
-          sudo apt-get install -y ffmpeg xvfb xauth
+          sudo apt-get install -y ffmpeg xvfb xauth pulseaudio
           sh tests/poses.sh /tmp/poses
       - name: Check play, sharing, camera and rendering
         run: |
@@ -49,6 +49,9 @@ jobs:
           python tests/browser.py "$url" /tmp/screens
           python tests/browser.py file /tmp/screens/file
           python tests/mobile.py "$url" /tmp/screens
+          pulseaudio --start --exit-idle-time=-1
+          python tests/listen.py "$url" /tmp/screens/listen
+          python tests/listen.py file /tmp/screens/file/listen
           xvfb-run -a python tests/camera.py "$url" /tmp/poses /tmp/screens
           python tests/performance.py "$url"
           if [ "${{ github.event_name }}" = workflow_dispatch ]; then
