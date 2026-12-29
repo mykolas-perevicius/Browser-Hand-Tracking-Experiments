@@ -79,9 +79,10 @@ h2 {
   overflow: hidden;
   border-radius: 16px;
   border: 1px solid #403d54;
+  --span: 64;
   background:
     radial-gradient(circle, #292742 0.8px, transparent 1px) 0 0 /
-      calc(100% / 60) calc(100% / 60),
+      calc(100% / var(--span)) calc(100% / var(--span)),
     #090a12;
 }
 canvas {
@@ -97,7 +98,7 @@ video {
   height: 100%;
   object-fit: fill;
   transform: scaleX(-1);
-  opacity: 0.36;
+  opacity: 0.55;
 }
 i {
   position: absolute;
@@ -109,6 +110,7 @@ i {
   transform: translate(-50%, -50%);
 }
 .stats {
+  contain: layout paint;
   justify-content: space-between;
   color: #aaa9bf;
   font-size: 13px;
@@ -225,5 +227,237 @@ p {
   }
   .hint {
     margin-top: 34px;
+  }
+}
+[hidden] {
+  display: none !important;
+}
+#share {
+  flex: none;
+  background: var(--mint);
+  color: #092219;
+  padding: 0 14px;
+  height: 39px;
+  border: none;
+}
+#share svg {
+  width: 16px;
+}
+.board.far {
+  background: #090a12;
+}
+.board:focus-within {
+  outline: 2px solid var(--purple);
+}
+canvas {
+  image-rendering: pixelated;
+  aspect-ratio: 1;
+  outline: none;
+}
+.board::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-size: calc(100% / var(--span)) calc(100% / var(--span));
+  background-image:
+    linear-gradient(to right, #0e0e19 1px, transparent 1px),
+    linear-gradient(to bottom, #0e0e19 1px, transparent 1px);
+}
+.board.far::after,
+.board:has(video:not([hidden]))::after {
+  display: none;
+}
+#cursor {
+  position: absolute;
+  outline: 2px solid white;
+  pointer-events: none;
+  z-index: 1;
+}
+#guide,
+#notice {
+  background: #171323f2;
+  color: white;
+  border-radius: 12px;
+  font: 600 13px system-ui;
+  padding: 9px;
+  z-index: 2;
+  text-align: center;
+  pointer-events: none;
+}
+#guide {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  right: 8px;
+}
+#notice {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid var(--purple);
+}
+i {
+  z-index: 1;
+}
+.painting {
+  background: #77f9c199;
+}
+.tools {
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.tools button,
+#transform button,
+.actions button {
+  height: 39px;
+  font-size: 13px;
+}
+#undo {
+  flex: 1.25;
+}
+#minus,
+#plus {
+  flex: 0.7;
+  font-size: 20px;
+}
+#fit {
+  flex: 0.8;
+  color: var(--purple);
+}
+button:disabled {
+  color: #848397;
+  cursor: default;
+}
+button[aria-pressed="true"] {
+  color: var(--mint);
+  background: #19342e;
+  border-color: #469b80;
+}
+#patterns {
+  gap: 5px;
+}
+#patterns button {
+  height: 72px;
+  font-size: 11px;
+  line-height: 1.1;
+  min-width: 0;
+}
+#patterns svg {
+  width: 80%;
+  height: 26px;
+}
+.hint {
+  color: #bcb9d3;
+  font-size: 13px;
+  margin: 12px 0;
+}
+.actions {
+  margin: 14px 0 9px;
+}
+#film {
+  flex: 1.8;
+}
+#help {
+  flex: 0 0 42px;
+}
+dialog {
+  width: min(94%, 460px);
+  padding: 22px;
+  border: 1px solid #504765;
+  border-radius: 18px;
+  background: #181725;
+  color: white;
+}
+dialog::backdrop {
+  background: #06050bcc;
+  backdrop-filter: blur(4px);
+}
+dialog p {
+  text-align: left;
+  line-height: 1.5;
+}
+dialog form button {
+  float: right;
+  width: 34px;
+  height: 34px;
+  font-size: 21px;
+}
+h3 {
+  margin: 5px 0;
+  font-size: 20px;
+}
+textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #514072;
+  background: #0e0e16;
+  color: var(--mint);
+  border-radius: 8px;
+  padding: 12px;
+  font: 14px monospace;
+}
+#error {
+  color: #ffadba;
+}
+@media (max-width: 869px) {
+  main {
+    padding: 11px 0;
+    width: min(100% - 28px, 540px);
+  }
+  header {
+    gap: 9px;
+    margin-bottom: 12px;
+  }
+  h1 {
+    font-size: 21px;
+  }
+  .logo {
+    width: 29px;
+  }
+  #share {
+    padding: 0 10px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  #state {
+    font-size: 11px;
+    padding: 6px 8px;
+  }
+  .stats {
+    margin: 7px 1px 11px;
+  }
+  button,
+  #camera {
+    height: 40px;
+  }
+  label {
+    padding: 6px 0;
+  }
+  h2 {
+    margin: 11px 0 8px;
+  }
+  #patterns button {
+    height: 62px;
+  }
+  .hint {
+    margin: 8px 0;
+  }
+  main:has(#transform:not([hidden])) .board {
+    width: min(100%, 36svh);
+    margin: auto;
+  }
+  .actions {
+    margin: 9px 0 7px;
+  }
+  #message {
+    margin-top: 6px;
+  }
+}
+@media (max-width: 365px) {
+  .logo,
+  #share svg {
+    display: none;
   }
 }

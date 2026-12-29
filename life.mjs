@@ -19,19 +19,16 @@ export class Life {
       const above = ((y + h - 1) % h) * w;
       const row = y * w;
       const below = ((y + 1) % h) * w;
+      // Slide a three-column window. The middle column includes the cell.
+      let left = a[above + w - 1] + a[row + w - 1] + a[below + w - 1];
+      let middle = a[above] + a[row] + a[below];
       for (let x = 0; x < w; x++) {
-        const l = (x + w - 1) % w;
-        const r = (x + 1) % w;
-        const count =
-          a[above + l] +
-          a[above + x] +
-          a[above + r] +
-          a[row + l] +
-          a[row + r] +
-          a[below + l] +
-          a[below + x] +
-          a[below + r];
-        next[row + x] = count === 3 || (count === 2 && a[row + x]);
+        const r = x + 1 === w ? 0 : x + 1;
+        const right = a[above + r] + a[row + r] + a[below + r];
+        const total = left + middle + right;
+        next[row + x] = (total === 3) | ((total === 4) & a[row + x]);
+        left = middle;
+        middle = right;
       }
     }
     [this.cells, this.next] = [next, a];

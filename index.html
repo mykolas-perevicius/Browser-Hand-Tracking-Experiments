@@ -16,17 +16,43 @@
         </svg>
         <h1><small>Conway’s</small>Game of Life</h1>
         <span id="state">Running</span>
+        <button id="share">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M9 14l6-6M10 7l3-3a5 5 0 0 1 7 7l-3 3M14 17l-3 3a5 5 0 0 1-7-7l3-3"
+            /></svg
+          >Share
+        </button>
       </header>
       <div class="layout">
         <section>
+          <div class="row tools">
+            <button id="paint" aria-pressed="true">Paint</button
+            ><button id="pan" aria-pressed="false">Pan</button>
+            <button id="undo" disabled>↶ Undo</button>
+            <button id="minus" aria-label="Zoom out">−</button
+            ><button
+              id="fit"
+              title="Show the whole world"
+              aria-label="Fit world"
+            >
+              8×</button
+            ><button id="plus" aria-label="Zoom in">+</button>
+          </div>
           <div class="board">
             <video hidden muted playsinline></video>
             <canvas
-              width="720"
-              height="720"
+              tabindex="0"
+              aria-describedby="keys"
+              width="64"
+              height="64"
               aria-label="Life board. Drag to paint cells."
             ></canvas>
             <i hidden></i>
+            <div id="cursor" hidden></div>
+            <div id="guide" hidden>
+              Pinch to paint · Hold open palm to pause
+            </div>
           </div>
           <div class="stats">
             Generation <b id="generation">0</b>
@@ -54,13 +80,26 @@
           </div>
           <label
             >Speed
-            <input type="range" min="1" max="24" value="8" id="speed" /><output
+            <input type="range" min="1" max="60" value="8" id="speed" /><output
               >8 gen/s</output
             ></label
           >
-          <h2>Starting patterns</h2>
+          <h2>Pattern library</h2>
           <div id="patterns"></div>
-          <p class="hint">Tap or drag on the grid to paint.</p>
+          <p class="hint" id="hint">Drag to paint · Pinch or scroll to zoom</p>
+          <div class="row" id="transform" hidden>
+            <button id="rotate">↻ Rotate</button
+            ><button id="flip">⇄ Flip</button><button id="cancel">Done</button>
+          </div>
+          <div class="row actions">
+            <button id="rle">RLE</button
+            ><button id="film">
+              <svg viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M10 8l6 4-6 4z" /></svg
+              >Timelapse</button
+            ><button id="help" aria-label="Controls and shortcuts">?</button>
+          </div>
           <button id="camera">
             <svg viewBox="0 0 24 24">
               <rect x="2" y="5" width="14" height="14" rx="3" />
@@ -72,6 +111,41 @@
           </p>
         </aside>
       </div>
+      <dialog id="dialog">
+        <form method="dialog"><button aria-label="Close">×</button></form>
+        <h3></h3>
+        <p id="detail"></p>
+        <div id="editor">
+          <textarea rows="6" spellcheck="false" aria-label="Text"></textarea>
+          <p role="alert" id="error"></p>
+          <div class="row">
+            <button id="copy">Copy</button><button id="save">Save RLE</button
+            ><button id="load">Import</button>
+          </div>
+        </div>
+        <div id="keys" hidden>
+          <p>
+            Use Paint to draw or Pan to move. Two fingers pinch and pan
+            together. Shift-drag or middle-drag also pans. Tap the zoom number
+            to see all 512 × 512 cells.
+          </p>
+          <p>
+            Choose a pattern, then tap to stamp copies. Mint cells live, purple
+            trails fade. Opposite edges connect.
+          </p>
+          <p>
+            Focus the board with Tab. Arrows move the cursor. Enter paints or
+            places a pattern. Shift + arrows pan. Use + and − to zoom, Space to
+            play or pause, R to rotate, F to flip and Escape to return to Paint.
+            Ctrl or ⌘ + Z undoes an edit.
+          </p>
+          <p>
+            Timelapse saves four seconds of future generations from this view.
+            Camera images stay out of recordings and links.
+          </p>
+        </div>
+      </dialog>
+      <div role="status" id="notice" hidden></div>
     </main>
   </body>
 </html>

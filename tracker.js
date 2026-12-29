@@ -27,7 +27,7 @@ async function load() {
   self.onmessage = ({ data: frame }) => {
     try {
       const result = tracker.detectForVideo(frame, performance.now());
-      postMessage(result.landmarks[0]?.[8] ?? null);
+      postMessage(result.landmarks[0] ?? null);
     } finally {
       frame.close();
     }

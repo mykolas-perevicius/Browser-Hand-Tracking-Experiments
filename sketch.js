@@ -1,51 +1,59 @@
 import { Life } from "./life.mjs";
+import {
+  N,
+  view,
+  zoom,
+  cell,
+  stamp,
+  transform,
+  History,
+  pack,
+  unpack,
+} from "./world.mjs";
+import { parseRLE, exportRLE, library } from "./patterns.mjs";
+import { renderer, timelapse, download } from "./renderer.mjs";
+import { controls } from "./controls.js";
 import { setupCamera } from "./camera.js";
 
-const $ = (selector) => document.querySelector(selector);
-const canvas = $("canvas");
-const ctx = canvas.getContext("2d");
-const size = 60;
-const life = new Life(size, size);
-const trails = new Uint8Array(size * size);
-const colors = ["", "#292047", "#483174", "#6147aa", "#8570de", "#77f9c1"];
-let running = true;
-let last = performance.now();
-
-function render() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  let population = 0;
-  life.cells.forEach((alive, index) => {
-    population += alive;
-    if (alive) trails[index] = 5;
-    if (!trails[index]) return;
-    ctx.fillStyle = colors[trails[index]];
-    ctx.fillRect(
-      (index % size) * 12 + 1,
-      Math.floor(index / size) * 12 + 1,
-      10,
-      10,
-    );
-  });
-  $("#population").textContent = population;
-  $("#generation").textContent = life.generation;
+const $ = (s) => document.querySelector(s);
+const canvas = $("canvas"),
+  render = renderer(canvas);
+const life = new Life(N, N),
+  edits = new History();
+let v = view(),
+  mode = "paint",
+  pattern,
+  previous,
+  running = true,
+  last = 0,
+  dirty = true;
+const speed = $("#speed");
+const populationLabel = $("#population"),
+  generationLabel = $("#generation");
+function refresh(advance = false, reset = false) {
+  populationLabel.textContent = render(life.cells, v, advance, reset);
+  generationLabel.textContent = life.generation;
+  dirty = false;
 }
-
+function move(next) {
+  v = next;
+  $("#fit").textContent = Number((N / v.span).toFixed(1)) + "×";
+  $(".board").classList.toggle("far", v.span > 100);
+  dirty = true;
+}
 function advance() {
-  for (let i = 0; i < trails.length; i++) if (trails[i]) trails[i]--;
   life.step();
-  render();
+  refresh(true);
 }
-
 function animate(now) {
-  const interval = 1000 / $("#speed").value;
-  if (running && now - last >= interval) {
-    last = now - ((now - last) % interval);
+  const interval = 1000 / speed.value;
+  if (running && now - last >= interval - 0.25) {
+    last = Math.max(last + interval, now - interval * 0.9);
     advance();
-  }
+  } else if (dirty) refresh();
   requestAnimationFrame(animate);
 }
-
-function setRunning(value) {
+function play(value) {
   running = value;
   last = performance.now();
   $("#state").classList.toggle("paused", !running);
@@ -53,127 +61,282 @@ function setRunning(value) {
   $("#toggle span").textContent = running ? "Pause" : "Play";
   $("#symbol").setAttribute("d", running ? "M8 5v14M16 5v14" : "M6 5v14l12-7z");
 }
-
-$("#toggle").onclick = () => setRunning(!running);
+function remember() {
+  edits.save(life, v);
+  $("#undo").disabled = false;
+}
+$("#toggle").onclick = () => play(!running);
 $("#step").onclick = () => {
-  setRunning(false);
+  remember();
+  play(false);
   advance();
 };
-$("#speed").oninput = (e) => ($("output").value = e.target.value + " gen/s");
-
-function clear() {
+speed.oninput = () => ($("output").value = speed.value + " gen/s");
+$("#clear").onclick = () => {
+  remember();
   life.clear();
-  trails.fill(0);
-  render();
-}
-$("#clear").onclick = clear;
-
-function put(x, y) {
-  if (x >= 0 && y >= 0 && x < size && y < size) life.cells[y * size + x] = 1;
-}
-
-const patterns = {
-  Scatter: ["1000101", "0011000", "1100010", "0001011", "0100100"],
-  Gliders: ["010", "001", "111"],
-  Pulsar: [
-    "0011100011100",
-    "0000000000000",
-    "1000010100001",
-    "1000010100001",
-    "1000010100001",
-    "0011100011100",
-  ],
-  Acorn: ["0100000", "0001000", "1100111"],
+  refresh(false, true);
 };
-patterns.Pulsar.push("0000000000000", ...patterns.Pulsar.slice().reverse());
-
-function eachCell(rows, fn) {
-  rows.forEach((row, y) =>
-    [...row].forEach((cell, x) => {
-      if (cell === "1") fn(x, y);
-    }),
-  );
-}
-
-function seed(name) {
-  clear();
-  if (name === "Scatter") {
-    // Leave open space between small colonies.
-    for (let y = 4; y < size; y += 10)
-      for (let x = 4; x < size; x += 10) {
-        if (Math.random() < 0.25) continue;
-        for (let i = 0; i < 25; i++)
-          put(
-            x + Math.floor(Math.random() * 7) - 3,
-            y + Math.floor(Math.random() * 7) - 3,
-          );
-      }
-  } else if (name === "Acorn") {
-    eachCell(patterns.Acorn, (x, y) => put(27 + x, 29 + y));
-  } else {
-    const rows = patterns[name];
-    const spacing = name === "Pulsar" ? 20 : 12;
-    const offset = Math.floor((spacing - rows.length) / 2);
-    for (let i = offset; i < size; i += spacing)
-      for (let j = offset; j < size; j += spacing)
-        eachCell(rows, (x, y) => put(i + x, j + y));
+$("#undo").onclick = () => {
+  move(edits.restore(life));
+  play(false);
+  previous = null;
+  refresh(false, true);
+  $("#undo").disabled = !edits.entries.length;
+};
+document.onkeydown = (e) => {
+  if (
+    !$("#dialog").open &&
+    (e.ctrlKey || e.metaKey) &&
+    e.key.toLowerCase() === "z"
+  ) {
+    e.preventDefault();
+    $("#undo").click();
   }
-  render();
-}
+};
+$("#plus").onclick = () => move(zoom(v, 2));
+$("#minus").onclick = () => move(zoom(v, 0.5));
+$("#fit").onclick = () => move(view(0, 0, N));
 
-for (const [name, rows] of Object.entries(patterns)) {
+function icon(points) {
+  const width = Math.max(...points.map((p) => p[0])) + 1,
+    height = Math.max(...points.map((p) => p[1])) + 1;
+  return `<svg aria-hidden="true" viewBox="0 0 ${width} ${height}">${points.map(([x, y]) => `<rect x="${x}" y="${y}" width=".86" height=".86"/>`).join("")}</svg>`;
+}
+function select(next, item) {
+  if (pattern) {
+    const original = library.find((p) => p.name === pattern.name);
+    $("#patterns [aria-pressed=true]").innerHTML =
+      icon(original.points) + original.name;
+  }
+  mode = next;
+  pattern = item;
+  $("#transform").hidden = !item;
+  $("#hint").textContent = item
+    ? item.description + " Tap to place."
+    : mode === "pan"
+      ? "Drag the world · Choose Paint to draw"
+      : "Drag to paint · Pinch or scroll to zoom";
+  canvas.style.cursor = mode === "pan" ? "grab" : "crosshair";
+  for (const button of document.querySelectorAll(
+    ".tools [aria-pressed],#patterns button",
+  )) {
+    button.setAttribute(
+      "aria-pressed",
+      item ? button.dataset.name === item.name : button.id === mode,
+    );
+  }
+  if (item) {
+    play(false);
+    if (item.name === "Gosper gun" && v.span < 40) move(zoom(v, v.span / 48));
+  }
+}
+$("#paint").onclick = $("#cancel").onclick = () => select("paint");
+$("#pan").onclick = () => select("pan");
+for (const item of library) {
   const button = document.createElement("button");
-  let pixels = "";
-  eachCell(
-    rows,
-    (x, y) => (pixels += `<rect x="${x}" y="${y}" width=".84" height=".84"/>`),
-  );
-  button.innerHTML = `<svg aria-hidden="true" viewBox="0 0 ${rows[0].length} ${rows.length}">${pixels}</svg>${name}`;
-  button.onclick = () => seed(name);
+  button.innerHTML = icon(item.points) + item.name;
+  button.dataset.name = item.name;
+  button.title = item.description;
+  button.onclick = () => select("stamp", { ...item });
   $("#patterns").append(button);
 }
-
-// Interpolate between events to keep fast strokes connected.
-function brush() {
-  let previous;
-  return (point) => {
-    if (!point) {
-      previous = null;
-      return;
-    }
-    const x = Math.floor(point.x * size),
-      y = Math.floor(point.y * size);
-    const dx = x - (previous?.x ?? x),
-      dy = y - (previous?.y ?? y);
-    const steps = Math.max(1, Math.abs(dx), Math.abs(dy));
-    for (let i = 0; i < steps; i++) {
-      const a = x - Math.round((dx * i) / steps),
-        b = y - Math.round((dy * i) / steps);
-      put(a, b);
+function turn(flip) {
+  if (!pattern) return;
+  pattern.points = transform(pattern.points, flip);
+  $("#patterns [aria-pressed=true]").innerHTML =
+    icon(pattern.points) + pattern.name;
+}
+$("#rotate").onclick = () => turn(false);
+$("#flip").onclick = () => turn(true);
+function put(x, y) {
+  life.cells[y * N + x] = 1;
+}
+function stroke([x, y], from) {
+  if (!from) remember();
+  const dx = x - (from?.[0] ?? x),
+    dy = y - (from?.[1] ?? y);
+  const steps = Math.max(1, Math.abs(dx), Math.abs(dy));
+  for (let i = 0; i < steps; i++) {
+    const a = x - Math.round((dx * i) / steps),
+      b = y - Math.round((dy * i) / steps);
+    put(a, b);
+    if (running)
       for (let j = 0; j < 9; j++)
         if (Math.random() < 0.55)
-          put(a + (j % 3) - 1, b + Math.floor(j / 3) - 1);
-    }
-    previous = { x, y };
-    render();
-  };
+          put((a + (j % 3) - 1 + N) % N, (b + Math.floor(j / 3) - 1 + N) % N);
+  }
+  dirty = true;
+  return [x, y];
 }
+function draw(point) {
+  if (mode === "stamp") {
+    remember();
+    for (const [x, y] of stamp(pattern.points, ...point)) put(x, y);
+    dirty = true;
+  } else previous = stroke(point, previous);
+}
+controls(canvas, {
+  get v() {
+    return v;
+  },
+  get mode() {
+    return mode;
+  },
+  move,
+  draw,
+  end: () => (previous = null),
+  cursor: $("#cursor"),
+});
+let hand;
+setupCamera(
+  (p) => (hand = p && !dialog.open ? stroke(cell(v, p), hand) : null),
+  () => play(false),
+);
 
-const paint = brush();
-canvas.onpointerdown = (event) => {
-  if (!event.isPrimary) return;
-  canvas.setPointerCapture(event.pointerId);
-  paint(null);
-  canvas.onpointermove(event);
+const dialog = $("#dialog"),
+  text = $("textarea");
+function show(title, detail, value, editable = false) {
+  $("h3").textContent = title;
+  $("#detail").textContent = detail;
+  $("#keys").hidden = value !== undefined;
+  $("#editor").hidden = value === undefined;
+  $("#save").hidden = $("#load").hidden = !editable;
+  text.value = value ?? "";
+  text.readOnly = !editable;
+  $("#error").textContent = "";
+  $("#copy").textContent = "Copy";
+  dialog.showModal();
+}
+$("#help").onclick = () => show("How to play", "");
+$("#rle").onclick = () =>
+  show(
+    "Import or export RLE",
+    "Copy or save this snapshot. Paste Life RLE and choose Import to replace the board.",
+    exportRLE(life.cells),
+    true,
+  );
+$("#copy").onclick = async () => {
+  text.select();
+  try {
+    await navigator.clipboard.writeText(text.value);
+    $("#copy").textContent = "Copied";
+  } catch {
+    $("#error").textContent =
+      "Use your device’s Copy command on the selected text.";
+  }
 };
-canvas.onpointermove = (event) => {
-  if (!canvas.hasPointerCapture(event.pointerId)) return;
-  const box = canvas.getBoundingClientRect();
-  paint({
-    x: (event.clientX - box.left) / box.width,
-    y: (event.clientY - box.top) / box.height,
-  });
+$("#save").onclick = () =>
+  download(new Blob([text.value], { type: "text/plain" }), "life.rle");
+$("#load").onclick = () => {
+  try {
+    const { w, h, points } = parseRLE(text.value);
+    remember();
+    play(false);
+    life.clear();
+    const dx = Math.floor((N - w) / 2),
+      dy = Math.floor((N - h) / 2);
+    for (const [x, y] of points) put(x + dx, y + dy);
+    let minX = N,
+      minY = N,
+      maxX = 0,
+      maxY = 0;
+    for (const [x, y] of points) {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+    const span = Math.max(32, maxX - minX + 10, maxY - minY + 10);
+    move(
+      points.length
+        ? view(
+            dx + (minX + maxX - span) / 2,
+            dy + (minY + maxY - span) / 2,
+            span,
+          )
+        : view(),
+    );
+    select("paint");
+    refresh(false, true);
+    dialog.close();
+  } catch (e) {
+    $("#error").textContent = e.message;
+  }
 };
-setupCamera(brush());
-seed("Scatter");
+$("#share").onclick = async () => {
+  try {
+    const hash = await pack(life.cells, v);
+    if (dialog.open) return;
+    const url = location.href.split("#")[0] + hash;
+    show(
+      "Share this world",
+      url.length > 2000
+        ? "Long link. Some apps may shorten it. Save RLE for a portable copy."
+        : "Opens paused at this exact view. The board lives in the link.",
+      url,
+    );
+  } catch {
+    show("Sharing unavailable", "Use RLE to copy the board.", "");
+  }
+};
+let noticeTimer;
+function notify(message) {
+  $("#notice").textContent = message;
+  $("#notice").hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => ($("#notice").hidden = true), 4000);
+}
+const film = $("#film");
+film.onclick = async () => {
+  const label = film.innerHTML;
+  film.disabled = true;
+  film.textContent = "Recording…";
+  try {
+    await timelapse(life.cells, v);
+    notify("Timelapse ready");
+  } catch {
+    notify("Video recording unavailable in this browser.");
+  } finally {
+    film.disabled = false;
+    film.innerHTML = label;
+  }
+};
+function scatter() {
+  for (let y = 196; y < 316; y += 10)
+    for (let x = 196; x < 316; x += 10) {
+      if (Math.random() < 0.22) continue;
+      for (let i = 0; i < 25; i++)
+        put(
+          x + Math.floor(Math.random() * 7) - 3,
+          y + Math.floor(Math.random() * 7) - 3,
+        );
+    }
+}
+async function openLink() {
+  if (location.hash) {
+    try {
+      const data = await unpack(location.hash);
+      life.cells.set(data.cells);
+      move(data.v);
+      play(false);
+    } catch {
+      notify("Invalid link. Starting a new world.");
+      life.clear();
+      scatter();
+    }
+  } else scatter();
+  select("paint");
+  move(v);
+  refresh(false, true);
+  last = performance.now();
+}
+await openLink();
+window.addEventListener("hashchange", () => {
+  if (!location.hash) return;
+  remember();
+  play(false);
+  life.clear();
+  openLink();
+});
 requestAnimationFrame(animate);

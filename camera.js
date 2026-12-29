@@ -1,9 +1,11 @@
-export function setupCamera(paint) {
+import { gestureGate, pose } from "./gestures.mjs";
+export function setupCamera(paint, pause) {
   const button = document.querySelector("#camera");
   const video = document.querySelector("video");
   const marker = document.querySelector("i");
   const message = document.querySelector("#message");
   const initial = message.textContent;
+  const guide = document.querySelector("#guide");
   const failure = "Tracking unavailable. Tap or drag to paint instead.";
   let session;
 
@@ -13,7 +15,7 @@ export function setupCamera(paint) {
     session?.stream?.getTracks().forEach((track) => track.stop());
     session = null;
     video.srcObject = null;
-    marker.hidden = video.hidden = true;
+    guide.hidden = marker.hidden = video.hidden = true;
     paint(null);
     button.querySelector("span").textContent = "Paint with camera";
     message.textContent = reason;
@@ -46,7 +48,8 @@ export function setupCamera(paint) {
           stop("Camera disconnected. Drag to keep painting.");
       };
       video.srcObject = stream;
-      video.hidden = false;
+      guide.hidden = video.hidden = false;
+      const gate = gestureGate();
       message.textContent = "Loading hand tracking…";
       current.timer = setTimeout(fail, 45000);
       await video.play();
@@ -55,7 +58,14 @@ export function setupCamera(paint) {
       worker.onerror = fail;
 
       // Schedule only after the last inference returns. Never queue video.
+      let lastFrame = -1;
       async function capture() {
+        // A stalled video must not turn a single pose into a held gesture.
+        if (video.currentTime === lastFrame) {
+          current.timer = setTimeout(capture, 50);
+          return;
+        }
+        lastFrame = video.currentTime;
         try {
           const frame = await createImageBitmap(video);
           if (current !== session) return frame.close();
@@ -68,17 +78,33 @@ export function setupCamera(paint) {
         if (current !== session) return;
         if (data === "failed") return fail();
         clearTimeout(current.timer);
-        const point =
-          data && data !== "ready" ? { x: 1 - data.x, y: data.y } : null;
-        marker.hidden = !point;
-        if (point) {
+        const points = data === "ready" ? null : data;
+        const name = pose(points, video.videoWidth / video.videoHeight);
+        const action = gate(name, performance.now());
+        marker.hidden = !points;
+        let point = null;
+        if (points) {
+          const tip = points[8];
+          point = { x: 1 - tip.x, y: tip.y };
           marker.style.left = point.x * 100 + "%";
           marker.style.top = point.y * 100 + "%";
         }
-        paint(point);
-        message.textContent = point
-          ? "Tracking your index finger · Video stays on this device"
-          : "Show your hand to paint with your index finger.";
+        marker.classList.toggle("painting", action === "paint");
+        paint(action === "paint" ? point : null);
+        if (action === "pause") pause();
+        const status =
+          action === "paint"
+            ? "Painting"
+            : action === "pause"
+              ? "Paused"
+              : name === "palm"
+                ? "Palm detected"
+                : name === "pinch"
+                  ? "Pinch detected"
+                  : points
+                    ? "Hand in view"
+                    : "Show your hand";
+        if (message.textContent !== status) message.textContent = status;
         current.timer = setTimeout(capture, 50);
       };
     } catch (error) {
