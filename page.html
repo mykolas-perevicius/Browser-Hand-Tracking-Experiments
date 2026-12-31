@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com"
+    />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Conway’s Game of Life</title>
+    <link rel="icon" href="data:," />
+    <!-- STYLE -->
+  </head>
+  <body>
+    <main>
+      <header>
+        <svg class="logo" viewBox="0 0 11 11" fill="currentColor">
+          <path d="M4 0h3v3H4zM8 4h3v3H8zM0 8h3v3H0zM4 8h3v3H4zM8 8h3v3H8z" />
+        </svg>
+        <h1><small>Conway’s</small>Game of Life</h1>
+        <span id="state">Running</span>
+        <button id="share">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M9 14l6-6M10 7l3-3a5 5 0 0 1 7 7l-3 3M14 17l-3 3a5 5 0 0 1-7-7l3-3"
+            /></svg
+          >Share
+        </button>
+      </header>
+      <div class="layout">
+        <section>
+          <div class="row tools">
+            <button id="paint" aria-pressed="true">Paint</button
+            ><button id="pan" aria-pressed="false">Pan</button>
+            <button id="undo" disabled>↶ Undo</button>
+            <button id="minus" aria-label="Zoom out">−</button
+            ><button
+              id="fit"
+              title="Show the whole world"
+              aria-label="Fit world"
+            >
+              8×</button
+            ><button id="plus" aria-label="Zoom in">+</button>
+          </div>
+          <div class="board">
+            <video hidden muted playsinline></video>
+            <canvas
+              tabindex="0"
+              aria-describedby="keys"
+              width="64"
+              height="64"
+              aria-label="Life board. Drag to paint cells."
+            ></canvas>
+            <div id="sweep" hidden><div class="beam"></div></div>
+            <div id="bands"></div>
+            <div id="ghost" aria-hidden="true"></div>
+            <div id="picks"></div>
+            <i hidden></i>
+            <div id="cursor" hidden></div>
+            <div id="guide" hidden>
+              Pinch to paint · Hold open palm to pause
+            </div>
+          </div>
+          <div class="stats">
+            Generation <b id="generation">0</b>
+            <span>Live cells <b id="population">0</b></span>
+          </div>
+        </section>
+        <aside>
+          <div id="playback">
+            <div class="row">
+              <button id="toggle">
+                <svg viewBox="0 0 24 24">
+                  <path id="symbol" d="M8 5v14M16 5v14" stroke-width="4" /></svg
+                ><span>Pause</span>
+              </button>
+              <button id="step">
+                <svg viewBox="0 0 24 24"><path d="M5 5v14l10-7zM19 5v14" /></svg
+                >Step
+              </button>
+              <button id="clear">
+                <svg viewBox="0 0 24 24">
+                  <path
+                    d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"
+                  /></svg
+                >Clear
+              </button>
+            </div>
+            <label
+              >Speed
+              <input
+                type="range"
+                min="1"
+                max="60"
+                value="8"
+                id="speed"
+              /><output>8 gen/s</output></label
+            >
+          </div>
+          <nav class="row" aria-label="Board modes">
+            <button id="library" aria-pressed="true">Patterns</button>
+            <button id="listen" aria-pressed="false">
+              <svg viewBox="0 0 24 24">
+                <path d="M3 10v4M8 5v14M13 2v20M18 7v10M23 10v4" /></svg
+              >Listen
+            </button>
+            <button id="compose" aria-pressed="false">Compose</button
+            ><button id="daily" aria-pressed="false">
+              <svg viewBox="0 0 24 24">
+                <rect x="3" y="5" width="18" height="16" rx="3" />
+                <path d="M8 2v6M16 2v6M3 11h18M9 15l2 2 4-4" /></svg
+              >Daily
+            </button>
+          </nav>
+          <div id="studio" hidden>
+            <div id="moods" class="row"></div>
+            <p id="instrument"></p>
+            <div class="row mix">
+              <button id="sound">Mute</button>
+              <label
+                >Volume<input
+                  id="volume"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="65"
+              /></label>
+            </div>
+            <div class="row" id="songs"></div>
+            <div class="row">
+              <button id="wav">Save 30s WAV</button
+              ><button id="loop">Record a loop</button>
+            </div>
+            <p>Paint higher to play higher notes.</p>
+          </div>
+          <div id="composer" hidden>
+            <div class="row">
+              <strong id="row-label"></strong><button id="lock">Lock row</button
+              ><button id="release">Unlock all</button>
+            </div>
+            <div id="pads"></div>
+            <p>
+              Tap a row and set beats to lock its rhythm. Drag to paint the
+              melody.
+            </p>
+            <button id="compose-sound">Mute</button>
+          </div>
+          <div id="challenge" hidden>
+            <h2 id="date"></h2>
+            <h3>Reach 200 living cells in one step</h3>
+            <p>Tap up to five empty cells. Tap again to remove a choice.</p>
+            <div id="progress" role="status"></div>
+            <div class="row">
+              <button id="check">Run one step</button
+              ><button id="retry">Reset</button>
+            </div>
+            <button id="result" hidden>Share result</button>
+            <details>
+              <summary>Need a hint?</summary>
+              <p>
+                Extend a straight line of three by one cell. Watch how many
+                cells it becomes.
+              </p>
+            </details>
+            <p>Choose Patterns to return to your board.</p>
+          </div>
+          <div id="patternPanel">
+            <div id="patterns"></div>
+            <div class="row picker">
+              <select id="catalog" aria-label="Choose a pattern">
+                <option value="">All 32 patterns</option></select
+              ><span id="hint">Drag to paint</span>
+            </div>
+            <div class="row" id="transform" hidden>
+              <button id="rotate">↻ Rotate</button
+              ><button id="flip">⇄ Flip</button
+              ><button id="cancel">Done</button>
+            </div>
+          </div>
+          <div class="row actions">
+            <button id="rle">RLE</button
+            ><button id="film">
+              <svg viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M10 8l6 4-6 4z" /></svg
+              >Timelapse</button
+            ><button id="help" aria-label="Controls and shortcuts">?</button>
+          </div>
+          <button id="camera">
+            <svg viewBox="0 0 24 24">
+              <rect x="2" y="5" width="14" height="14" rx="3" />
+              <path d="M16 10l6-4v12l-6-4" /></svg
+            ><span>Paint with camera</span>
+          </button>
+          <p id="message" role="status">
+            Camera optional · Video stays on this device
+          </p>
+        </aside>
+      </div>
+      <dialog id="dialog" aria-labelledby="dialog-title">
+        <form method="dialog"><button aria-label="Close">×</button></form>
+        <h3 id="dialog-title"></h3>
+        <p id="detail"></p>
+        <div id="editor">
+          <textarea rows="6" spellcheck="false" aria-label="Text"></textarea>
+          <p role="alert" id="error"></p>
+          <div class="row">
+            <button id="native" hidden>Share…</button
+            ><button id="copy">Copy</button><button id="save">Save RLE</button
+            ><button id="load">Import</button>
+          </div>
+        </div>
+        <div id="loop-dialog" hidden>
+          <div id="setup" class="row">
+            <label
+              >Length
+              <select id="seconds">
+                <option value="4">4 seconds</option>
+                <option selected value="8">8 seconds</option>
+                <option value="12">12 seconds</option>
+                <option value="16">16 seconds</option>
+                <option value="20">20 seconds</option>
+              </select></label
+            ><button id="start-loop">Start</button>
+          </div>
+          <div id="files" class="row"></div>
+        </div>
+        <div id="keys" hidden>
+          <p>
+            Use Paint to draw or Pan to move. Two fingers pinch and pan
+            together. Shift-drag or middle-drag also pans. Tap the zoom number
+            to see all 512 × 512 cells.
+          </p>
+          <p>
+            Choose any of 32 patterns. Drag the amber preview to aim, then
+            release to stamp. Use Rotate and Flip before placing. Mint cells
+            live, purple trails fade. Opposite edges connect.
+          </p>
+          <p>
+            Focus the board with Tab. Arrows move the cursor. Enter paints or
+            places a pattern. Shift + arrows pan. Use + and − to zoom, Space to
+            play or pause, R to rotate, F to flip and Escape to return to Paint.
+            Ctrl or ⌘ + Z undoes an edit.
+          </p>
+          <p>
+            Listen scans 16 strips, left to right. Each mood sets the scale,
+            instrument and tempo. A sequence replaces the board and can be
+            undone. Save WAV renders the next 30 seconds from the current view.
+          </p>
+          <p>
+            Timelapse saves four seconds of future generations from this view.
+            Camera images stay out of recordings and links.
+          </p>
+        </div>
+      </dialog>
+      <div role="status" id="notice" hidden></div>
+    </main>
+    <!-- APP -->
+  </body>
+</html>
