@@ -12,6 +12,17 @@ export function controls(canvas, app) {
     dragging = false,
     multi = false,
     panning = false;
+  // Hold the first short movement until a possible second finger arrives.
+  // A quick one-finger stroke is flushed on release, even on a slow device.
+  let pending = [],
+    began = 0;
+  function flush() {
+    if (!pending.length) return;
+    if (!dragging) app.draw(cell(base, start), true);
+    dragging = true;
+    for (const p of pending) app.draw(cell(base, p), true);
+    pending = [];
+  }
   function local(event) {
     const box = canvas.getBoundingClientRect();
     return {
@@ -39,13 +50,21 @@ export function controls(canvas, app) {
     base = app.v;
     multi = pointers.size === 2;
     start = multi ? pair() : local(e);
+    pending = [];
+    began = e.timeStamp;
     dragging = false;
     panning = app.mode === "pan" || e.shiftKey || e.button === 1;
+    if (multi) app.preview(null);
+    else if (!panning) app.preview(cell(base, start));
     app.cursor.hidden = true;
     app.end();
   };
   canvas.onpointermove = (e) => {
-    if (!pointers.has(e.pointerId)) return;
+    if (!pointers.has(e.pointerId)) {
+      if (!pointers.size && e.pointerType === "mouse")
+        app.preview(cell(app.v, local(e)));
+      return;
+    }
     const p = local(e);
     pointers.set(e.pointerId, p);
     if (multi) {
@@ -54,20 +73,26 @@ export function controls(canvas, app) {
         app.move(zoom(base, now.d / start.d, start, now));
       }
     } else if (panning) app.move(zoom(base, 1, start, p));
+    else if (app.mode === "stamp") app.preview(cell(base, p));
     else if (app.mode === "paint") {
-      if (!dragging) {
-        if (Math.hypot(start.x - p.x, start.y - p.y) * canvas.clientWidth < 5)
-          return;
-        app.draw(cell(base, start));
-        dragging = true;
-      }
-      app.draw(cell(base, p));
+      if (
+        !dragging &&
+        Math.hypot(start.x - p.x, start.y - p.y) * canvas.clientWidth < 5
+      )
+        return;
+      pending.push(p);
+      if (e.pointerType !== "touch" || e.timeStamp - began >= 95) flush();
     }
   };
   function finish(e) {
     if (!pointers.delete(e.pointerId)) return;
-    if (e.type === "pointerup" && !multi && !dragging && !panning)
-      app.draw(cell(base, local(e)));
+    if (e.type === "pointerup" && !multi && !panning) {
+      flush();
+      const p = local(e);
+      if (!dragging && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1)
+        app.draw(cell(base, p));
+    }
+    pending = [];
     app.end();
   }
   canvas.onpointercancel =
@@ -83,6 +108,7 @@ export function controls(canvas, app) {
     style.width = style.height = 100 / span + "%";
     style.left = (Math.floor(x * span) * 100) / span + "%";
     style.top = (Math.floor(y * span) * 100) / span + "%";
+    app.preview(cell(app.v, { x, y }));
     app.cursor.hidden = false;
   }
   canvas.onfocus = cursor;

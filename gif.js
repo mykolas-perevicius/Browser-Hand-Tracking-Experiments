@@ -4,9 +4,10 @@ import { N } from "./world.mjs";
 import { download } from "./renderer.mjs";
 
 // Fixed indexed colors keep encoding independent of canvas capture and codecs.
-export async function saveGif(cells, v) {
+export async function saveGif(cells, v, locked) {
   const game = new Life(N, N);
   game.cells.set(cells);
+  game.locked = new Set(locked);
   const palette = [
     [9, 10, 18],
     [41, 32, 71],

@@ -1,3 +1,5 @@
+import { composer } from "./compose.js";
+import { setupLoop } from "./loop.js";
 import { player, wave } from "./listen.js";
 import { moods, phrases, sequence } from "./score.mjs";
 import { budget, puzzle, resultText, target, today } from "./daily.mjs";
@@ -34,13 +36,25 @@ let v = view(),
 const speed = $("#speed");
 const populationLabel = $("#population"),
   generationLabel = $("#generation");
-function refresh(advance = false, reset = false) {
-  populationLabel.textContent = render(life.cells, v, advance, reset);
+let population = 0,
+  lastReadout = 0;
+function updateReadout() {
   generationLabel.textContent = life.generation;
+  populationLabel.textContent = population;
+  lastReadout = performance.now();
+}
+function refresh(advance = false, reset = false) {
+  population = render(life.cells, v, advance, reset);
+  // Redrawing the two counters at 60 Hz costs an extra text layout per frame.
+  if (!running || !advance || performance.now() - lastReadout >= 95)
+    updateReadout();
+  rhythm.beats();
   dirty = false;
 }
 function move(next) {
   v = next;
+  rhythm.refresh();
+  preview();
   picks();
   $("#fit").textContent = Number((N / v.span).toFixed(1)) + "×";
   $(".board").classList.toggle("far", v.span > 100);
@@ -61,6 +75,7 @@ function animate(now) {
 }
 function play(value) {
   running = value;
+  if (!value) updateReadout();
   last = performance.now();
   $("#state").classList.toggle("paused", !running);
   $("#state").textContent = running ? "Running" : "Paused";
@@ -81,6 +96,7 @@ speed.oninput = () => ($("output").value = speed.value + " gen/s");
 $("#clear").onclick = () => {
   remember();
   life.clear();
+  rhythm.refresh();
   refresh(false, true);
 };
 $("#undo").onclick = () => {
@@ -110,6 +126,17 @@ function icon(points) {
     height = Math.max(...points.map((p) => p[1])) + 1;
   return `<svg aria-hidden="true" viewBox="0 0 ${width} ${height}">${points.map(([x, y]) => `<rect x="${x}" y="${y}" width=".86" height=".86"/>`).join("")}</svg>`;
 }
+let anchor;
+function preview(point = anchor) {
+  anchor = point;
+  const layer = $("#ghost");
+  if (!pattern || !anchor) {
+    if (layer.firstChild) layer.replaceChildren();
+    return;
+  }
+  const points = stamp(pattern.points, ...anchor);
+  layer.innerHTML = `<svg viewBox="0 0 ${v.span} ${v.span}">${points.map(([x, y]) => `<rect x="${x - v.x}" y="${y - v.y}" width="1" height="1"/>`).join("")}</svg>`;
+}
 function select(next, item) {
   if (pattern) {
     const original = library.find((p) => p.name === pattern.name);
@@ -118,12 +145,21 @@ function select(next, item) {
   }
   mode = next;
   pattern = item;
+  $("#catalog").value = item?.name ?? "";
+  if (item) {
+    const side = Math.max(...item.points.flat()) + 5;
+    if (v.span < side) move(zoom(v, v.span / side));
+  }
+  preview(
+    item ? [v.x + Math.floor(v.span / 2), v.y + Math.floor(v.span / 2)] : null,
+  );
   $("#transform").hidden = !item;
   $("#hint").textContent = item
-    ? item.description + " Tap to place."
+    ? [item.discoverer, item.year].filter(Boolean).join(" · ") ||
+      item.description
     : mode === "pan"
-      ? "Drag the world · Choose Paint to draw"
-      : "Drag across the stars to paint.";
+      ? "Drag to pan"
+      : "Drag to paint";
   canvas.style.cursor = mode === "pan" ? "grab" : "crosshair";
   for (const button of document.querySelectorAll(
     ".tools [aria-pressed],#patterns button",
@@ -135,7 +171,6 @@ function select(next, item) {
   }
   if (item) {
     play(false);
-    if (item.name === "Gosper gun" && v.span < 40) move(zoom(v, v.span / 48));
   }
 }
 $("#paint").onclick = $("#cancel").onclick = () => select("paint");
@@ -147,10 +182,20 @@ for (const item of library) {
   button.title = item.description;
   button.onclick = () => select("stamp", { ...item });
   $("#patterns").append(button);
+  $("#catalog").add(new Option(item.name, item.name));
 }
+$("#catalog").onchange = (e) => {
+  const b = [...$("#patterns").children].find(
+    (b) => b.dataset.name === e.target.value,
+  );
+  if (!b) return select("paint");
+  b.click();
+  $("#patterns").scrollLeft = b.offsetLeft - $("#patterns").offsetLeft;
+};
 function turn(flip) {
   if (!pattern) return;
   pattern.points = transform(pattern.points, flip);
+  preview();
   $("#patterns [aria-pressed=true]").innerHTML =
     icon(pattern.points) + pattern.name;
 }
@@ -176,15 +221,23 @@ function stroke([x, y], from) {
   dirty = true;
   return [x, y];
 }
-function draw(point) {
+function draw(point, drag = false) {
   if (day) return editDay(point);
+  if (rhythm.active() && !drag) return rhythm.select(point[1]);
   if (mode === "stamp") {
     remember();
+    preview(null);
     for (const [x, y] of stamp(pattern.points, ...point)) put(x, y);
     dirty = true;
   } else previous = stroke(point, previous);
 }
+const rhythm = composer({
+  board: () => ({ life, v }),
+  remember,
+  paint: () => (dirty = true),
+});
 controls(canvas, {
+  preview,
   get v() {
     return v;
   },
@@ -217,7 +270,7 @@ window.visualViewport?.addEventListener("resize", fitDialog);
 window.visualViewport?.addEventListener("scroll", fitDialog);
 function show(title, detail, value, editable = false) {
   $("#native").hidden = true;
-  $("h3").textContent = title;
+  $("#dialog-title").textContent = title;
   $("#detail").textContent = detail;
   $("#keys").hidden = value !== undefined;
   $("#editor").hidden = value === undefined;
@@ -257,6 +310,9 @@ $("#load").onclick = async () => {
       play(false);
       life.clear();
       life.cells.set(snapshot.cells);
+      life.locked = snapshot.locked ?? new Set();
+      speed.value = snapshot.speed ?? 8;
+      speed.oninput();
       move(snapshot.v);
       choose(snapshot.mood);
       select("paint");
@@ -301,7 +357,10 @@ $("#load").onclick = async () => {
 let shareData;
 $("#share").onclick = async () => {
   try {
-    const hash = await pack(life.cells, v, mood);
+    const hash = await pack(life.cells, v, mood, {
+      locked: life.locked,
+      speed: Number(speed.value),
+    });
     if (dialog.open) return;
     const local = location.protocol === "file:";
     const link = local ? hash : location.origin + location.pathname + hash;
@@ -343,15 +402,16 @@ film.onclick = async () => {
   film.disabled = true;
   film.textContent = "Recording…";
   const cells = life.cells.slice(),
-    viewAtStart = v;
+    viewAtStart = v,
+    locked = new Set(life.locked);
   try {
     let saved = true;
     try {
       if (!window.MediaRecorder) throw Error("No encoder");
-      await timelapse(cells, viewAtStart);
+      await timelapse(cells, viewAtStart, locked);
     } catch (error) {
       if (error.name === "AbortError") saved = false;
-      else saved = await saveGif(cells, viewAtStart);
+      else saved = await saveGif(cells, viewAtStart, locked);
     }
     notify(saved ? "Timelapse ready" : "Recording stopped while away.");
   } catch {
@@ -384,6 +444,9 @@ async function openLink() {
     try {
       const data = await unpack(location.hash);
       life.cells.set(data.cells);
+      life.locked = data.locked ?? new Set();
+      speed.value = data.speed ?? 8;
+      speed.oninput();
       move(data.v);
       choose(data.mood);
       play(false);
@@ -405,14 +468,16 @@ let mood = 0,
   day = null,
   saved;
 const volume = () => Number($("#volume").value) / 100;
-function sound(on) {
+function sound(on, take) {
   audible = on;
   $("#sound").textContent = on ? "Mute" : "Play sound";
+  $("#compose-sound").textContent = $("#sound").textContent;
   if (!on) {
+    cancelLoop();
     music.stop();
     return;
   }
-  music.start(moods[mood], volume()).catch(() => {
+  music.start(moods[mood], volume(), take).catch(() => {
     sound(false);
     notify("Audio unavailable. Try Save WAV.");
   });
@@ -449,7 +514,17 @@ phrases.forEach((phrase, index) => {
   $("#songs").append(b);
 });
 $("#volume").oninput = () => music.volume(volume());
-$("#sound").onclick = () => sound(!audible);
+$("#compose-sound").onclick = $("#sound").onclick = () => sound(!audible);
+const cancelLoop = setupLoop({
+  show,
+  notify,
+  stop: () => sound(false),
+  begin: (make) => {
+    const take = make(moods[mood], volume());
+    sound(true, take);
+    return take;
+  },
+});
 $("#wav").onclick = async () => {
   const b = $("#wav"),
     m = moods[mood];
@@ -538,7 +613,7 @@ function undoDay() {
 $("#check").onclick = () => {
   if (!day || day.score !== null) return;
   advance();
-  day.score = Number(populationLabel.textContent);
+  day.score = population;
   picks();
 };
 $("#retry").onclick = () => resetDay(day.date);
@@ -569,16 +644,18 @@ function panel(id) {
     button.setAttribute("aria-pressed", button.id === id);
   $("#patternPanel").hidden = id !== "library";
   $("#studio").hidden = id !== "listen";
+  $("#composer").hidden = id !== "compose";
+  rhythm.refresh();
   $("#challenge").hidden = id !== "daily";
   for (const key of ["#toggle", "#step", "#clear", "#rle"])
     $(key).disabled = id === "daily";
-  if (id === "daily") stopCamera?.();
   if (id === "daily") {
+    stopCamera?.();
     saved = { life, v, running };
     life = new Life(N, N);
     play(false);
     resetDay(today());
-  } else if (id === "listen") sound(true);
+  } else if (id === "listen" || id === "compose") sound(true);
 }
 for (const button of document.querySelectorAll("nav button"))
   button.onclick = () => {

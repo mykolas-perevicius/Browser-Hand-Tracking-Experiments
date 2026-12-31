@@ -42,7 +42,7 @@ export function player(overlay, board) {
     overlay.replaceChildren(head);
     context.suspend().catch(() => {});
   }
-  async function start(mood, volume) {
+  async function start(mood, volume, take) {
     stop();
     context ??= new AudioContext();
     const bus = context.createGain();
@@ -56,10 +56,17 @@ export function player(overlay, board) {
     const schedule = clock(run.epoch, mood);
     function tick() {
       if (session !== run) return;
-      schedule(context.currentTime, (step, time) => {
+      const now = context.currentTime;
+      if (take && now >= run.epoch) {
+        take.sample(now - run.epoch, board());
+        if (session !== run) return;
+      }
+      schedule(now, (step, time) => {
+        if (take && time - run.epoch >= take.duration) return;
         const { life, v } = board();
         for (const note of chord(life, v, step, mood)) {
           voice(context, bus, note, mood, time);
+          take?.note(note, time - run.epoch);
           run.events.push({ note, time });
         }
       });
@@ -72,8 +79,8 @@ export function player(overlay, board) {
     if (!session?.epoch) return;
     const { epoch, dt, events } = session;
     const now = context.currentTime;
-    head.style.left =
-      ((Math.max(0, (now - epoch) / dt) % steps) * 100) / steps + "%";
+    const phase = (Math.max(0, (now - epoch) / dt) % steps) / steps;
+    head.style.transform = `translateX(${(phase / 0.12 - 1) * 100}%)`;
     const { v } = board();
     for (let i = events.length - 1; i >= 0; i--) {
       const event = events[i],
@@ -90,8 +97,11 @@ export function player(overlay, board) {
         overlay.append(event.light);
       }
       const { note, light } = event;
-      light.style.left = ((note.x + 0.5 - v.x) * 100) / v.span + "%";
-      light.style.top = ((note.y + 0.5 - v.y) * 100) / v.span + "%";
+      if (event.view !== v) {
+        event.view = v;
+        light.style.left = ((note.x + 0.5 - v.x) * 100) / v.span + "%";
+        light.style.top = ((note.y + 0.5 - v.y) * 100) / v.span + "%";
+      }
       light.style.opacity = (1 - age / noteSteps) ** 2;
     }
   }
@@ -151,6 +161,7 @@ export async function wave(source, v, mood, volume, speed) {
   gain.connect(ctx.destination);
   const game = new Life(N, N);
   game.cells.set(source.cells);
+  game.locked = new Set(source.locked);
   game.next.set(source.next);
   game.generation = source.generation;
   let generation = 0;
@@ -165,5 +176,18 @@ export async function wave(source, v, mood, volume, speed) {
     for (const note of chord(game, v, i % steps, mood))
       voice(ctx, gain, note, mood, t);
   }
+  return encodeWav(await ctx.startRendering());
+}
+
+// Replay the exact scheduled events. Re-simulating Life would lose edits,
+// pans and dropped scheduler ticks that happened during the performance.
+export async function renderEvents({ duration, volume, events, mood }) {
+  const rate = 44100;
+  const ctx = new OfflineAudioContext(2, Math.round(duration * rate), rate);
+  const gain = ctx.createGain();
+  gain.gain.value = volume;
+  gain.connect(ctx.destination);
+  for (const { note, time } of events)
+    if (time < duration) voice(ctx, gain, note, mood, time);
   return encodeWav(await ctx.startRendering());
 }

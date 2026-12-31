@@ -52,6 +52,11 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
           python tests/listen.py "$url" /tmp/screens/listen
           python tests/listen.py file /tmp/screens/file/listen
+          python tests/round5.py "$url" /tmp/screens/loops
+          python tests/round5.py file /tmp/screens/offline-loops
+          if [ "$ENGINE" = chromium ]; then
+            python tests/full_loop.py "$url" /tmp/screens/full-loop
+          fi
           xvfb-run -a python tests/camera.py "$url" /tmp/poses /tmp/screens
           python tests/performance.py "$url"
           if [ "${{ github.event_name }}" = workflow_dispatch ]; then

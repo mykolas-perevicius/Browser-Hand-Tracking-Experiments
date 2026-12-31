@@ -557,6 +557,8 @@ nav button svg {
 }
 .beam {
   position: absolute;
+  left: 0;
+  will-change: transform;
   width: 12%;
   height: 100%;
   transform: translateX(-100%);
@@ -672,4 +674,172 @@ body:has(#studio:not([hidden])):not(:has(#camera[aria-pressed="true"]))
 }
 body:has(#studio:not([hidden])) #camera {
   margin-top: 6px;
+}
+/* The preview and staff are coordinate overlays. Input belongs to the board. */
+#ghost,
+#bands {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#ghost svg {
+  width: 100%;
+  fill: #ffc879;
+  fill-opacity: 0.82;
+  stroke: #fff3cd;
+  stroke-width: 0.12;
+}
+#bands div {
+  position: absolute;
+  width: 100%;
+  height: max(2px, 100% / var(--span));
+  background: #ffe5944d;
+  box-shadow: inset 0 1px #ffdb7b;
+}
+#bands .selected {
+  background: #bc99ff55;
+  box-shadow:
+    inset 0 1px #dfcbff,
+    inset 0 -1px #dfcbff;
+}
+nav.row {
+  gap: 2px;
+}
+nav button {
+  gap: 4px;
+  font-size: 12px;
+}
+#patterns {
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  scrollbar-color: #69607c transparent;
+  overscroll-behavior-x: contain;
+}
+#patterns button {
+  flex: 0 0 calc((100% - 20px) / 5);
+  scroll-snap-align: start;
+  overflow-wrap: anywhere;
+}
+#patterns button svg {
+  flex-shrink: 0;
+}
+select {
+  font: inherit;
+  min-width: 0;
+  padding: 5px;
+  color: var(--mint);
+  border: 1px solid var(--line);
+  background: #1a192a;
+  border-radius: 8px;
+}
+.picker {
+  margin: 6px 0;
+  font-size: 12px;
+}
+#catalog {
+  max-width: 45%;
+  height: 33px;
+}
+#hint {
+  font-size: 12px;
+  text-align: right;
+  margin-left: auto;
+  color: #cbc6dd;
+}
+#composer button,
+#composer strong {
+  font-size: 12px;
+}
+#composer button {
+  height: 37px;
+}
+#pads {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 5px;
+  margin: 10px 0;
+}
+#pads button {
+  border-radius: 8px;
+}
+#pads button:nth-child(4n + 1) {
+  border-color: #ab93db;
+}
+#pads button[aria-pressed="true"] {
+  background: var(--mint);
+  color: #14211a;
+}
+#composer p {
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 8px 0;
+}
+#compose-sound {
+  width: 100%;
+}
+#loop,
+#start-loop {
+  background: var(--purple);
+  color: #1e1930;
+}
+#studio #wav {
+  margin: 0;
+}
+#files a {
+  flex: 1;
+  background: var(--mint);
+  color: #132620;
+  font-weight: 650;
+  text-align: center;
+  padding: 12px;
+  border-radius: 10px;
+  text-decoration: none;
+}
+#setup label {
+  padding: 0;
+  border: 0;
+}
+body:has(#composer:not([hidden])) .actions,
+body:has(#composer:not([hidden])):not(:has(#camera[aria-pressed="true"]))
+  :is(#camera, #message) {
+  display: none;
+}
+@media (max-width: 869px) {
+  main:has(#patternPanel:not([hidden])) .board {
+    width: min(
+      100%,
+      max(225px, 100svh - var(--safe-top) - var(--safe-bottom) - 548px)
+    );
+  }
+  main:has(#transform:not([hidden])) .board {
+    width: min(
+      100%,
+      max(218px, 100svh - var(--safe-top) - var(--safe-bottom) - 591px)
+    );
+  }
+  main:has(#composer:not([hidden])) .board {
+    width: min(
+      100%,
+      max(225px, 100svh - var(--safe-top) - var(--safe-bottom) - 565px)
+    );
+  }
+  #patterns button {
+    font-size: 10.5px;
+  }
+}
+aside,
+.layout {
+  min-width: 0;
+}
+#patterns {
+  width: 100%;
+  max-width: 100%;
+}
+body {
+  grid-template-columns: minmax(0, 1fr);
+}
+main {
+  min-width: 0;
 }

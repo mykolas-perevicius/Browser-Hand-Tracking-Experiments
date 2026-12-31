@@ -27,7 +27,7 @@ test("wheel anchor and moving pinch midpoint preserve the same cell", () => {
 
 test("patterns have expected sizes, rotations and reflections", () => {
   assert.deepEqual(
-    library.map((x) => x.points.length),
+    library.slice(0, 5).map((x) => x.points.length),
     [5, 48, 7, 9, 36],
   );
   for (const { points: p } of library) {

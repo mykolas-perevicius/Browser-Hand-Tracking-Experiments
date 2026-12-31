@@ -42,10 +42,11 @@ export function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 }
 
-export async function timelapse(cells, v) {
+export async function timelapse(cells, v, locked) {
   // Record a private copy of the simulation. Never composite the webcam.
   const life = new Life(N, N);
   life.cells.set(cells);
+  life.locked = new Set(locked);
   const texture = document.createElement("canvas"),
     draw = renderer(texture);
   const film = document.createElement("canvas");

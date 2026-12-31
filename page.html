@@ -55,6 +55,8 @@
               aria-label="Life board. Drag to paint cells."
             ></canvas>
             <div id="sweep" hidden><div class="beam"></div></div>
+            <div id="bands"></div>
+            <div id="ghost" aria-hidden="true"></div>
             <div id="picks"></div>
             <i hidden></i>
             <div id="cursor" hidden></div>
@@ -105,7 +107,8 @@
                 <path d="M3 10v4M8 5v14M13 2v20M18 7v10M23 10v4" /></svg
               >Listen
             </button>
-            <button id="daily" aria-pressed="false">
+            <button id="compose" aria-pressed="false">Compose</button
+            ><button id="daily" aria-pressed="false">
               <svg viewBox="0 0 24 24">
                 <rect x="3" y="5" width="18" height="16" rx="3" />
                 <path d="M8 2v6M16 2v6M3 11h18M9 15l2 2 4-4" /></svg
@@ -127,8 +130,23 @@
               /></label>
             </div>
             <div class="row" id="songs"></div>
-            <button id="wav">Save 30s WAV</button>
+            <div class="row">
+              <button id="wav">Save 30s WAV</button
+              ><button id="loop">Record a loop</button>
+            </div>
             <p>Paint higher to play higher notes.</p>
+          </div>
+          <div id="composer" hidden>
+            <div class="row">
+              <strong id="row-label"></strong><button id="lock">Lock row</button
+              ><button id="release">Unlock all</button>
+            </div>
+            <div id="pads"></div>
+            <p>
+              Tap a row and set beats to lock its rhythm. Drag to paint the
+              melody.
+            </p>
+            <button id="compose-sound">Mute</button>
           </div>
           <div id="challenge" hidden>
             <h2 id="date"></h2>
@@ -151,7 +169,11 @@
           </div>
           <div id="patternPanel">
             <div id="patterns"></div>
-            <p class="hint" id="hint">Drag across the stars to paint.</p>
+            <div class="row picker">
+              <select id="catalog" aria-label="Choose a pattern">
+                <option value="">All 32 patterns</option></select
+              ><span id="hint">Drag to paint</span>
+            </div>
             <div class="row" id="transform" hidden>
               <button id="rotate">↻ Rotate</button
               ><button id="flip">⇄ Flip</button
@@ -191,6 +213,21 @@
             ><button id="load">Import</button>
           </div>
         </div>
+        <div id="loop-dialog" hidden>
+          <div id="setup" class="row">
+            <label
+              >Length
+              <select id="seconds">
+                <option value="4">4 seconds</option>
+                <option selected value="8">8 seconds</option>
+                <option value="12">12 seconds</option>
+                <option value="16">16 seconds</option>
+                <option value="20">20 seconds</option>
+              </select></label
+            ><button id="start-loop">Start</button>
+          </div>
+          <div id="files" class="row"></div>
+        </div>
         <div id="keys" hidden>
           <p>
             Use Paint to draw or Pan to move. Two fingers pinch and pan
@@ -198,8 +235,9 @@
             to see all 512 × 512 cells.
           </p>
           <p>
-            Choose a pattern, then tap to stamp copies. Mint cells live, purple
-            trails fade. Opposite edges connect.
+            Choose any of 32 patterns. Drag the amber preview to aim, then
+            release to stamp. Use Rotate and Flip before placing. Mint cells
+            live, purple trails fade. Opposite edges connect.
           </p>
           <p>
             Focus the board with Tab. Arrows move the cursor. Enter paints or

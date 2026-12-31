@@ -1,5 +1,7 @@
 // Conway's B3/S23 rules on a torus. Reuse both grids across generations.
 export class Life {
+  locked = new Set();
+
   constructor(width, height) {
     this.width = width;
     this.height = height;
@@ -9,6 +11,7 @@ export class Life {
   }
 
   clear() {
+    this.locked.clear();
     this.cells.fill(0);
     this.generation = 0;
   }
@@ -19,6 +22,11 @@ export class Life {
       const above = ((y + h - 1) % h) * w;
       const row = y * w;
       const below = ((y + 1) % h) * w;
+      // Locked cells still contribute to the neighbors of adjacent rows.
+      if (this.locked.has(y)) {
+        next.set(a.subarray(row, row + w), row);
+        continue;
+      }
       // Slide a three-column window. The middle column includes the cell.
       let left = a[above + w - 1] + a[row + w - 1] + a[below + w - 1];
       let middle = a[above] + a[row] + a[below];

@@ -96,22 +96,33 @@ function pitch(mood, row) {
 
 // Each beat samples a strip of the current viewport. Keep a single point
 // per pitch, choosing fresh births before survivors and avoiding close clusters.
+export function strip(v, step) {
+  return [
+    v.x + Math.floor((step * v.span) / steps),
+    v.x + Math.floor(((step + 1) * v.span) / steps),
+  ];
+}
 export function chord(life, v, step, mood) {
-  const x0 = Math.floor((step * v.span) / steps),
-    x1 = Math.floor(((step + 1) * v.span) / steps);
+  const [start, end] = strip(v, step),
+    x0 = start - v.x,
+    x1 = end - v.x;
   const byPitch = new Map();
   let count = 0;
   for (let y = 0; y < v.span; y++) {
     const row = Math.floor((y * steps) / v.span);
+    const locked = life.locked.has(v.y + y);
+    const midi = pitch(mood, row);
     for (let x = x0; x < x1; x++) {
       const i = (v.y + y) * N + v.x + x;
       if (!life.cells[i]) continue;
       count++;
-      const midi = pitch(mood, row);
+
       const fresh = life.generation > 0 && !life.next[i];
-      const priority = (fresh ? 100 : 0) + ((row * 7 + step * 11) % 17);
+      const priority =
+        (locked ? 200 : fresh ? 100 : 0) + ((row * 7 + step * 11) % 17);
       if (!byPitch.has(midi) || byPitch.get(midi).priority < priority)
         byPitch.set(midi, {
+          locked,
           midi,
           x: v.x + x,
           y: v.y + y,
@@ -120,14 +131,12 @@ export function chord(life, v, step, mood) {
         });
     }
   }
-  const notes = [];
-  for (const n of [...byPitch.values()].sort(
-    (a, b) => b.priority - a.priority,
-  )) {
-    if (notes.some((other) => Math.abs(other.midi - n.midi) < 4)) continue;
-    notes.push(n);
-    if (notes.length === 2) break;
-  }
+  const ranked = [...byPitch.values()].sort((a, b) => b.priority - a.priority);
+  if (!ranked.length) return [];
+  const notes = [ranked[0]];
+  const harmony = ranked.filter((n) => Math.abs(n.midi - notes[0].midi) >= 4);
+  // Reserve the second voice for changing cells whenever one fits.
+  if (harmony.length) notes.push(harmony.find((n) => !n.locked) ?? harmony[0]);
   const weight = [1, 0.68, 0.83, 0.7][step % 4];
   const level =
     (0.4 * weight) /

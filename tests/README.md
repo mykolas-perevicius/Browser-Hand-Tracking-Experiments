@@ -11,6 +11,10 @@ python3 tests/browser.py file /tmp/screens/file
 python3 tests/mobile.py http://localhost:8000/ /tmp/screens
 python3 tests/listen.py http://localhost:8000/ /tmp/screens/listen
 python3 tests/listen.py file /tmp/screens/file/listen
+python3 tests/round5.py http://localhost:8000/ /tmp/screens/loops
+python3 tests/round5.py file /tmp/screens/offline-loops
+# Chromium only, with 4× CPU throttling
+ENGINE=chromium python3 tests/full_loop.py http://localhost:8000/ /tmp/screens/full-loop
 sh tests/poses.sh /tmp/poses
 xvfb-run -a python3 tests/camera.py http://localhost:8000/ /tmp/poses /tmp/screens
 python3 tests/performance.py http://localhost:8000/
@@ -32,6 +36,12 @@ The timing check simulates ten minutes of irregular scheduler calls per mood and
 The browser test also records real oscillator start times, checks that opening a link stays silent, mutes the graph, hides the tab and plays both sequences. It decodes all four 30-second downloads and checks sample count, sample rate, stereo separation, peak level and non-silent intervals. These measurements cannot judge musical taste or speaker quality.
 
 For each UTC date from today through 60 days ahead, a solver independently finds five moves in the initial cells and verifies the score with the Life engine. The board contains 38 blocks and 11 blinkers. Extending a blinker to a line of four produces six cells after one generation. The 6-cell spacing prevents adjacent groups from interfering. Five isolated extensions give 185 + 5 × 3 = 200. The browser test also enters today's solution by touch and verifies the shareable text and Undo.
+
+## Interactive recordings
+
+The loop test observes actual Web Audio oscillator start calls. It compares their frequencies and times relative to the first live downbeat with the offline render, allowing one 44.1 kHz sample of timing error. The take includes a drawing edit. It checks the PCM samples and decoded GIF duration and frame count, hidden-tab cancellation, unavailable audio rendering, placement, bad RLE, locked beats, both previous share formats and touch input.
+
+The full-loop test records 20 seconds with a 512 × 512 world at Fit and two locks, a repeatable initial 35% fill, a 60 generations/s setting and sound on. It samples 15 seconds of animation callbacks in throttled Chromium, then checks 200 GIF frames and the matching WAV length. This measures the recorder in use, separate from the simulation-only benchmark below.
 
 ## Measuring the 512 × 512 world
 
